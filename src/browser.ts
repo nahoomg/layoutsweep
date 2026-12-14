@@ -221,7 +221,8 @@ export async function nextFrames(page: Page): Promise<void> {
   );
 }
 
-function firstLine(error: unknown): string {
+/** The first line of an error's message, for one-line messages. */
+export function firstLine(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const line = message.split('\n')[0] ?? message;
   return line.replace(/^page\.goto: /, '');

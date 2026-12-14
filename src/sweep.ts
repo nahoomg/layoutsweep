@@ -1,12 +1,28 @@
 import { performance } from 'node:perf_hooks';
 import type { Browser, Page } from 'playwright';
-import { breakpointsOf, readMediaTexts, sampledWidths } from './breakpoints.js';
-import { type LoadOptions, launchBrowser, newContext, openPage, resize } from './browser.js';
+import { breakpointsOf, queryRangesOf, readMediaTexts, sampledWidths } from './breakpoints.js';
+import {
+  firstLine,
+  type LoadOptions,
+  launchBrowser,
+  newContext,
+  openPage,
+  resize,
+} from './browser.js';
 import { collect } from './collect.js';
-import { arrangements, detect, type Finding, References } from './detect.js';
+import { CULPRIT_TYPES, CulpritSession, smallRangeNote } from './culprit.js';
+import { arrangements, detect, type Finding, References, visible } from './detect.js';
 import { EnvironmentError, UsageError } from './errors.js';
 import { exactRanges, middle, type SmallRange, smallRanges, subtractRanges } from './ranges.js';
-import type { BrowserName, CollectArgs, Failure, PageResult, Range, Snapshot } from './types.js';
+import type {
+  BrowserName,
+  CollectArgs,
+  CulpritResult,
+  Failure,
+  PageResult,
+  Range,
+  Snapshot,
+} from './types.js';
 
 /** The most elements the collector records (AC1.6). */
 export const ELEMENT_LIMIT = 20_000;
@@ -64,6 +80,16 @@ export interface LoadedSweep {
 
 /** Collects one width again for confirmation: on a fresh load, or after a resize round trip. */
 export type Recollect = (width: number) => Promise<Snapshot>;
+
+/** How a sweep finds culprits: a CDP session on the swept page, or why it can't (AC4.5). */
+export type Culprits = { session: CulpritSession } | { skipped: string };
+
+/** Why a run has no culprits, or null when it can find them (AC4.5). */
+export function culpritsSkipped(culprits: boolean, browser: BrowserName): string | null {
+  if (!culprits) return 'turned off (--no-culprits)';
+  if (browser !== 'chromium') return `they need Chromium, and this run used ${browser}`;
+  return null;
+}
 
 /** Runs the collector in the page. An `--ignore` selector the browser can't parse is a usage error. */
 export async function runCollector(page: Page, args: CollectArgs): Promise<Snapshot> {
@@ -167,6 +193,7 @@ export async function sweepLoadedPage(
   page: Page,
   options: PageOptions,
   recollect: Recollect,
+  culprits: Culprits,
 ): Promise<LoadedSweep> {
   const log = options.log ?? (() => undefined);
   const args: CollectArgs = { ignore: options.ignore, limit: ELEMENT_LIMIT };
@@ -221,6 +248,9 @@ export async function sweepLoadedPage(
   }
 
   const failures: Failure[] = [];
+  // The width where each failure's detail, culprits and screenshot are taken: its first range's
+  // middle, or that range's first width when the failure isn't present at the middle.
+  const checkAt = new Map<Failure, number>();
   for (const [id, idRanges] of ranges) {
     const finding = first.get(id);
     const start = idRanges[0];
@@ -241,22 +271,24 @@ export async function sweepLoadedPage(
     const firstRange = kept[0] ?? start;
     const atMiddle = (await findingsAt(middle(firstRange))).find((f) => f.id === id);
     const atStart = (await findingsAt(firstRange[0])).find((f) => f.id === id);
-    failures.push(newFailure(atMiddle ?? atStart ?? finding, kept));
+    const failure = newFailure(atMiddle ?? atStart ?? finding, kept);
+    checkAt.set(failure, atMiddle === undefined ? firstRange[0] : middle(firstRange));
+    failures.push(failure);
   }
   for (const [container, list] of smallByContainer) {
     const head = list[0];
     if (head === undefined) continue;
-    failures.push(
-      newFailure(
-        {
-          id: `small-range@${container}`,
-          type: 'small-range',
-          elements: [container],
-          detail: `rows ${head.arrangement}, between ${head.before} and ${head.after}`,
-        },
-        list.map((s) => s.range),
-      ),
+    const failure = newFailure(
+      {
+        id: `small-range@${container}`,
+        type: 'small-range',
+        elements: [container],
+        detail: `rows ${head.arrangement}, between ${head.before} and ${head.after}`,
+      },
+      list.map((s) => s.range),
     );
+    checkAt.set(failure, middle(head.range));
+    failures.push(failure);
   }
   failures.sort(compareFailures);
 
@@ -284,13 +316,103 @@ export async function sweepLoadedPage(
     }
   }
 
+  // Culprits at each confirmed failure's middle width (SPEC §6.8).
+  const confirmed = failures.filter((f) => f.confirmed);
+  if ('skipped' in culprits) {
+    if (confirmed.length > 0) warnings.push(`culprits skipped: ${culprits.skipped}`);
+  } else {
+    const queries = queryRangesOf(media.texts);
+    const proving: Proving = { page, session: culprits.session, args, refs, warnings, log };
+    for (const failure of confirmed) {
+      const range = failure.ranges[0];
+      if (range === undefined) continue;
+      if (failure.type === 'small-range') {
+        failure.note = smallRangeNote(range, queries);
+      } else if (CULPRIT_TYPES.has(failure.type) && !proving.stopped) {
+        const w = checkAt.get(failure) ?? middle(range);
+        await resize(page, w, options.height);
+        await explain(proving, failure, await sampler.at(w), w);
+      }
+    }
+  }
+
   return {
     breakpoints,
     widthsChecked: sampler.renders,
     warnings,
-    failures: failures.filter((f) => f.confirmed),
+    failures: confirmed,
     resizeOnly: failures.filter((f) => !f.confirmed),
   };
+}
+
+/** What proving culprits on one swept page needs, and whether an error stopped it. */
+interface Proving {
+  page: Page;
+  session: CulpritSession;
+  args: CollectArgs;
+  refs: References;
+  warnings: string[];
+  log: (line: string) => void;
+  stopped?: boolean;
+}
+
+/**
+ * Proves each candidate of a confirmed failure at width `w` and records its culprits, sorted by
+ * source line (SPEC §6.8, §4.4). `snap` is the sweep's snapshot at `w`.
+ */
+async function explain(
+  proving: Proving,
+  failure: Failure,
+  snap: Snapshot,
+  w: number,
+): Promise<void> {
+  const { page, session, args, refs, warnings, log } = proving;
+  const present = async (owner: string): Promise<boolean> => {
+    const now = await runCollector(page, args);
+    if (detect(now, refs).some((f) => f.id === failure.id)) return true;
+    // Hiding an element doesn't fix its failure (ADR 0005).
+    return [...failure.elements, owner].some((sel) => {
+      const e = now.els.find((r) => r.sel === sel);
+      return e === undefined || !visible(e);
+    });
+  };
+  let absent = false;
+  for (const candidate of await session.candidates(failure, snap)) {
+    const shown = `${candidate.selector} { ${candidate.property}: ${candidate.value} } (${candidate.source}:${candidate.line})`;
+    let result: CulpritResult = 'inconclusive';
+    if (!absent && proving.stopped !== true) {
+      try {
+        const proof = await session.prove(candidate, () => present(candidate.owner));
+        if (proof === 'absent') {
+          absent = true;
+          warnings.push(
+            `stopped checking culprits of ${failure.id}: it wasn't present at ${w} px before ${shown} was switched off`,
+          );
+        } else {
+          result = proof;
+          if (proof === 'inconclusive') {
+            warnings.push(
+              `${failure.id} didn't come back after ${shown} was restored, so that culprit is inconclusive`,
+            );
+          }
+        }
+      } catch (error) {
+        // After a failed edit or restore the page's styles are unknown: check nothing more on it.
+        proving.stopped = true;
+        warnings.push(`stopped checking culprits on this page: ${shown}: ${firstLine(error)}`);
+      }
+    }
+    log(`culprit ${failure.id} at ${w}: ${shown}: ${result}`);
+    failure.culprits.push({
+      selector: candidate.selector,
+      property: candidate.property,
+      value: candidate.value,
+      source: candidate.source,
+      line: candidate.line,
+      result,
+    });
+  }
+  failure.culprits.sort((a, b) => compareText(a.source, b.source) || a.line - b.line);
 }
 
 /** A page that couldn't be swept (SPEC §4.4 `error`). */
@@ -327,7 +449,16 @@ export async function sweepTarget(
     urls: [url],
   });
   try {
-    const page = await openPage(context, url, size, options.load);
+    const skipped = culpritsSkipped(options.culprits, options.browser);
+    let culprits: Culprits = { skipped: skipped ?? 'no CDP session' };
+    // The session's DOM and CSS domains go on before the page navigates (SPEC §6.8).
+    const attach =
+      skipped === null
+        ? async (p: Page): Promise<void> => {
+            culprits = { session: await CulpritSession.attach(p) };
+          }
+        : undefined;
+    const page = await openPage(context, url, size, options.load, attach);
     const args: CollectArgs = { ignore: options.ignore, limit: ELEMENT_LIMIT };
     const fresh: Recollect = async (width) => {
       const loaded = await openPage(context, url, { width, height: options.height }, options.load);
@@ -337,7 +468,7 @@ export async function sweepTarget(
         await loaded.close();
       }
     };
-    const swept = await sweepLoadedPage(page, labelled, fresh);
+    const swept = await sweepLoadedPage(page, labelled, fresh, culprits);
     return {
       url,
       path: null,

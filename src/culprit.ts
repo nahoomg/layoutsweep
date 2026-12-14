@@ -1,8 +1,9 @@
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CDPSession, Page } from 'playwright';
+import type { MediaQueryRange } from './breakpoints.js';
 import { atLeast1, bottom, right, visible } from './detect.js';
-import type { Failure, FailureType, Snapshot } from './types.js';
+import type { CulpritResult, Failure, FailureType, Range, Snapshot } from './types.js';
 
 /** The failure types that get candidate declarations (AC4.1). */
 export const CULPRIT_TYPES: ReadonlySet<FailureType> = new Set([
@@ -67,6 +68,9 @@ export interface Candidate {
   range: SourceRange;
 }
 
+/** How a proof ended: a result, or `absent` when the failure wasn't there to begin with. */
+export type Proof = CulpritResult | 'absent';
+
 /** The name a report gives a stylesheet: a file's name, or the URL (SPEC §6.8). */
 export function sourceName(url: string): string {
   if (url === '') return 'constructed stylesheet';
@@ -80,6 +84,52 @@ export function sourceName(url: string): string {
   return url;
 }
 
+/** The offset in a style's text of a position in its stylesheet. */
+function offsetIn(text: string, style: SourceRange, line: number, column: number): number {
+  if (line === style.startLine) return column - style.startColumn;
+  const lines = text.split('\n');
+  let offset = 0;
+  for (let i = 0; i < line - style.startLine; i++) offset += (lines[i]?.length ?? 0) + 1;
+  return offset + column;
+}
+
+/** The range that `text` takes when it replaces the text at `start`. */
+function rangeOf(text: string, start: SourceRange): SourceRange {
+  const lines = text.split('\n');
+  const last = lines.length - 1;
+  return {
+    startLine: start.startLine,
+    startColumn: start.startColumn,
+    endLine: start.startLine + last,
+    endColumn: last === 0 ? start.startColumn + text.length : (lines[last]?.length ?? 0),
+  };
+}
+
+/** The candidate's style text with its declaration commented out (SPEC §6.8). */
+export function commentOut(candidate: Candidate): string {
+  const { styleText: text, styleRange: style, range } = candidate;
+  const start = offsetIn(text, style, range.startLine, range.startColumn);
+  const end = offsetIn(text, style, range.endLine, range.endColumn);
+  return `${text.slice(0, start)}/* ${text.slice(start, end)} */${text.slice(end)}`;
+}
+
+/**
+ * A `small-range` failure's note (AC4.4): the query that stops applying just before the range,
+ * and the one that starts applying just after it. Null when neither exists.
+ */
+export function smallRangeNote(range: Range, queries: readonly MediaQueryRange[]): string | null {
+  const [first, last] = range;
+  const ends = queries.find((q) => q.to === first - 1);
+  const starts = queries.find((q) => q.from === last + 1);
+  const at = first === last ? `${first}` : `${first}–${last}`;
+  if (ends !== undefined && starts !== undefined) {
+    return `no rule applies at ${at}: \`${ends.text}\` ends at ${ends.to} and \`${starts.text}\` starts at ${starts.from}`;
+  }
+  if (ends !== undefined) return `\`${ends.text}\` ends at ${ends.to}, just before ${at}`;
+  if (starts !== undefined) return `\`${starts.text}\` starts at ${starts.from}, just after ${at}`;
+  return null;
+}
+
 /** Where a stylesheet's text starts in its source (from `CSS.styleSheetAdded`). */
 interface SheetHeader {
   sourceURL: string;
@@ -87,7 +137,7 @@ interface SheetHeader {
 }
 
 /**
- * A CDP session on one page that finds candidate culprits (SPEC §6.8). Chromium only. It's the
+ * A CDP session on one page that finds and proves culprits (SPEC §6.8). Chromium only. It's the
  * only place, apart from reading cross-origin media queries, that uses CDP.
  */
 export class CulpritSession {
@@ -179,6 +229,50 @@ export class CulpritSession {
       }
     }
     return out;
+  }
+
+  /**
+   * Proves one candidate (AC4.2): checks that the failure is present, switches the declaration
+   * off, waits two frames and checks again, then restores the rule's original text (always) and
+   * checks a third time. `confirmed` when the failure went away and came back, `not-the-cause`
+   * when it stayed, `inconclusive` when it didn't come back.
+   */
+  async prove(candidate: Candidate, present: () => Promise<boolean>): Promise<Proof> {
+    if (!(await present())) return 'absent';
+    let gone = false;
+    let edited: SourceRange | undefined;
+    try {
+      const text = commentOut(candidate);
+      const { styles } = await this.#session.send('CSS.setStyleTexts', {
+        edits: [{ styleSheetId: candidate.styleSheetId, range: candidate.styleRange, text }],
+      });
+      // The edit moves the rule's end: restore through the range the edited style now has.
+      edited = styles[0]?.range ?? rangeOf(text, candidate.styleRange);
+      await this.#frames();
+      gone = !(await present());
+    } finally {
+      if (edited !== undefined) {
+        await this.#session.send('CSS.setStyleTexts', {
+          edits: [
+            { styleSheetId: candidate.styleSheetId, range: edited, text: candidate.styleText },
+          ],
+        });
+      }
+    }
+    await this.#frames();
+    const back = await present();
+    if (!gone) return 'not-the-cause';
+    return back ? 'confirmed' : 'inconclusive';
+  }
+
+  /** Waits two animation frames, as after a resize (SPEC §6.1). */
+  async #frames(): Promise<void> {
+    await this.#page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
   }
 
   /**
