@@ -1,9 +1,11 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type Browser, chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { toUrl } from '../src/browser.js';
 import { main } from '../src/cli.js';
+import { sweepPage } from '../src/index.js';
 import type { Report } from '../src/types.js';
 import { brief, DEMO_FAILURES, demoPath } from './support/demo.js';
 import { captureIo } from './support/io.js';
@@ -217,6 +219,81 @@ describe('demo fixture end to end in chromium', () => {
       };
       for (const [format, text] of Object.entries(outputs)) {
         expect(forbiddenWordsIn(text), format).toEqual([]);
+      }
+    },
+    SLOW,
+  );
+});
+
+describe('sweepPage on the demo fixture in chromium', () => {
+  let browser: Browser;
+  let dir: string;
+  beforeAll(async () => {
+    browser = await chromium.launch();
+    dir = mkdtempSync(join(tmpdir(), 'layoutsweep-page-'));
+  });
+  afterAll(async () => {
+    await browser.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test(
+    'AC6.7 sweepPage never navigates and restores the viewport',
+    async () => {
+      const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(toUrl(demoPath));
+        const styles = () =>
+          page.evaluate(() => ({
+            text: [...document.querySelectorAll('style')].map((s) => s.textContent),
+            rules: [...document.styleSheets].flatMap((s) => [...s.cssRules].map((r) => r.cssText)),
+          }));
+        const before = await styles();
+        await page.evaluate(() => Object.assign(window, { marker: 'set by the test' }));
+        const seen: string[] = [];
+        page.on('framenavigated', (frame) => seen.push(`navigated to ${frame.url()}`));
+        page.on('request', (request) => seen.push(`requested ${request.url()}`));
+
+        const result = await sweepPage(page, { screenshotsDir: dir });
+
+        // No navigation, no reload, and the page's own state is still there.
+        expect(seen).toEqual([]);
+        expect(await page.evaluate(() => (window as { marker?: string }).marker)).toBe(
+          'set by the test',
+        );
+        expect(page.viewportSize()).toEqual({ width: 1000, height: 700 });
+        expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(1000);
+        // The same failures as a sweep that reloads, confirmed by a round trip through max.
+        expect(result.url).toBe(toUrl(demoPath));
+        expect(result.error).toBeNull();
+        expect(brief(result.failures)).toEqual(
+          DEMO_FAILURES.map(([id, ranges]) => [id, ranges, true]),
+        );
+        expect(result.resize_only).toEqual([]);
+        // Culprits through a CDP session attached after the page loaded (AC4.3).
+        expect(
+          result.failures.flatMap((f) =>
+            f.culprits
+              .filter((c) => c.result === 'confirmed' && f.type !== 'clipped-content')
+              .map((c) => `${c.source}:${c.line} ${c.selector} { ${c.property}: ${c.value} }`),
+          ),
+        ).toEqual([
+          'demo.html:13 .promo { min-width: 400px }',
+          'demo.html:18 .badge-table { width: 240px }',
+        ]);
+        expect(result.warnings).toEqual([]);
+        // SPEC §12.4 step 5: no outline and no edited stylesheet is left (AC5.2, AC4.2).
+        expect(await page.locator('[data-layoutsweep]').count()).toBe(0);
+        expect(await styles()).toEqual(before);
+        // One screenshot per failure, in the directory the caller named.
+        const shots = readdirSync(dir).sort();
+        expect(shots).toHaveLength(7);
+        expect(result.failures.map((f) => f.screenshot)).toEqual(
+          shots.map((name) => join(dir, name)),
+        );
+      } finally {
+        await context.close();
       }
     },
     SLOW,
