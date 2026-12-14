@@ -1,0 +1,59 @@
+name: layoutsweep
+description: Find the exact viewport widths where a responsive layout breaks, and the CSS behind each failure.
+author: nahoomg
+branding:
+  icon: monitor
+  color: red
+inputs:
+  url:
+    description: The site to sweep, usually a preview deployment.
+    required: true
+  paths:
+    description: Paths on that site, one per line.
+    required: false
+    default: /
+  base-url:
+    description: Compare with this site, usually production, and report what's new (layoutsweep diff).
+    required: false
+    default: ''
+  fail-on:
+    description: When the job fails. `failure` (the default) or `never`; with base-url, also `new` (the default there).
+    required: false
+    default: ''
+  args:
+    description: More layoutsweep options, such as `--ignore "#chat" --min 360`.
+    required: false
+    default: ''
+outputs:
+  verdict:
+    description: "`failures`, `no-failures`, `new-failures`, `no-new-failures`, or `error` when no report was written."
+    value: ${{ steps.sweep.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: "26"
+    - name: Build layoutsweep
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh" build
+    - name: Sweep
+      id: sweep
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh" sweep
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_BASE_URL: ${{ inputs.base-url }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ARGS: ${{ inputs.args }}
+    - name: Upload the HTML report
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: layoutsweep-report
+        path: ${{ runner.temp }}/layoutsweep-report
+    - name: Exit with layoutsweep's exit code
+      shell: bash
+      run: exit "${CODE:-4}"
+      env:
+        CODE: ${{ steps.sweep.outputs.code }}
