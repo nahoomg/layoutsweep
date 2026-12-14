@@ -8,7 +8,7 @@ import { UsageError } from '../src/errors.js';
 import { collectAt, mapLimit, sweepTarget, sweepTargets } from '../src/sweep.js';
 import { brief } from './support/demo.js';
 import { runOptions } from './support/options.js';
-import { type Route, serve, type TestServer } from './support/server.js';
+import { serve, type TestServer } from './support/server.js';
 
 /** The demo fixture's grid on its own (SPEC §12.1, F5): two columns at 768 only. */
 const GRID = `<!doctype html><html><head><style>
