@@ -147,6 +147,11 @@ On pull requests from forks the token is read-only, so the comment is skipped wi
 Action refuses to run on `pull_request_target`, which would run a pull request's code with write
 access.
 
+The Action runs on Linux runners. It sets up Node 26 for the rest of the job, builds layoutsweep
+from its own source with the pnpm version its `package.json` names (your repository's package
+manager setup doesn't matter), and installs Chromium, which takes about a minute before the sweep
+starts.
+
 ## Only new failures
 
 `diff` sweeps the same paths on two sites with the same options, and sorts each failure into

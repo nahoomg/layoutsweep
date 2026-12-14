@@ -269,9 +269,9 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F10, §4.7, §8.8, §12.5.
 
 **Tasks**
-- [ ] `action.yml` (composite) with its logic in `action/run.sh` and `action/comment.sh`, so tests can run them directly.
-- [ ] `.github/workflows/action-test.yml`: on pull requests, serve `fixtures/` on a local port, run `uses: ./` on the demo page with `continue-on-error: true`, then assert that the step failed and `verdict` is `failures`.
-- [ ] `.github/workflows/release.yml` as SPEC §8.8.
+- [x] `action.yml` (composite) with its logic in `action/run.sh` and `action/comment.sh`, so tests can run them directly.
+- [x] `.github/workflows/action-test.yml`: on pull requests, serve `fixtures/` on a local port, run `uses: ./` on the demo page with `continue-on-error: true`, then assert that the step failed and `verdict` is `failures`.
+- [x] `.github/workflows/release.yml` as SPEC §8.8.
 - [ ] Human step: create `nahoomg/layoutsweep-playground` (ask first) and run the manual check of SPEC §12.5. Record the result, with links, in PROGRESS.
 
 **Acceptance criteria:** AC10.1–AC10.3 by tests; AC10.4 by hand.

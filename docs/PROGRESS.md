@@ -177,3 +177,35 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
   - `diff` sends the same `--cookie` and `--header` values to both sites. Sites that need different credentials can't be compared yet.
 - **Quota:** not limited.
 - **Exact next step:** Phase 7, the GitHub Action and the release workflow.
+
+### 2026-12-14 — Phase 7: the GitHub Action and the release workflow — session 1
+- **Done:**
+  - `feat(action): add composite action with summary, artifact and verdict` (86cd6e8).
+  - `feat(action): add sticky PR comment and pull_request_target guard` (f3a45a3).
+  - `fix(action): quote the github-token input's description` (35a4d00): an unquoted `pull-requests: write` in f3a45a3 made `action.yml` invalid YAML. Found by parsing every YAML file before the next commit; fixed in its own commit instead of rewriting history.
+  - `ci: test the action against the demo fixture` (cf441d8).
+  - `build: add the release workflow with npm staged publishing` (da08a72).
+- **Verification:**
+  - `pnpm check` exits 0 with the action's tests (19 test files, 130 tests). The later commits change only YAML; the action tests (10) pass on each, and every YAML file in the repository parses.
+  - `bash action/run.sh build` on a clean copy of the repository (no `node_modules`, no `dist`): pnpm 11.29.1 through npx installs and builds, and `playwright install --with-deps chromium` succeeds; exit 0 in 12 s.
+  - The tests run `run.sh sweep` against a fresh build laid out as the Action has it, on a local `node:http` server: check and diff runs, the job summary, the outputs, the artifact's directory, quoted `args`, and invalid inputs. `comment.sh` runs with a fake `gh` on PATH that records its calls.
+  - The release workflow's version check, run locally: tag `v0.1.0` passes, `v1.0.0` fails with the error. Its notes step, taken from the parsed YAML, extracts a sample changelog's 1.0.0 section.
+  - Mutation checks: matching comments from any author, missing the `HTTP 403` case, or a guard that doesn't exit each make a test fail. The originals were restored and compared with `cmp`.
+  - Not run here: the `action-test` job, which runs on pull requests (none is open), and the playground check of §12.5.
+- **Decisions and why:**
+  - The Action runs pnpm through `npx` at the version in its own `packageManager` field. pnpm/action-setup v6.1.1 joins `package_json_file` onto `GITHUB_WORKSPACE`, so it can't read the action's `package.json` by absolute path, and with a `version` input it throws "Multiple versions of pnpm specified" when the calling repository's `packageManager` names another version (src/install-pnpm/run.ts). Inside a composite action used by other repositories, that would break for most of them.
+  - `run.sh sweep` always exits 0 and passes the exit code on as an output, so the summary, artifact and comment steps run after a failing sweep; the last step exits with it.
+  - `args` is split like shell words by `xargs`, without being evaluated, and is never printed, because it can hold `--cookie` and `--header` values (SPEC §7).
+  - Any failure to comment warns and continues, not only a 403, so the job's result is always layoutsweep's. The comment found is the first one by a `Bot` user whose body starts with the marker, so a person quoting the marker is never edited.
+  - The guard is the first step, so nothing is installed or run on `pull_request_target`.
+  - A test checks that every action used in `action.yml` and the workflows is pinned to a full commit SHA, with its version in a comment.
+- **Deviations from the spec:** three, now in SPEC: pnpm through `npx` (§4.7 step 2); every comment failure warns (§4.7 step 6); the release workflow installs Firefox and WebKit as well as Chromium, because `pnpm check` runs the cross-browser tests and would fail without them (§8.8).
+- **Open issues:**
+  - Human step: create `nahoomg/layoutsweep-playground` and run the manual check of SPEC §12.5 (AC10.4), pointing at `nahoomg/layoutsweep@<a commit SHA on this branch>`. Record the links here.
+  - The `action-test` and `ci` workflows have never run: both trigger on pull requests, and `main` doesn't exist yet. The first pull request will run them.
+  - `npm stage publish` and trusted publishing are untested: npm commands are denied to Claude, and the trusted publisher doesn't exist yet (SPEC §10).
+  - A comment posted with a personal access token belongs to a user, not a bot, so the next run doesn't find it and posts another. The default `github.token` avoids that.
+  - Two uses of the Action in one job upload two artifacts named `layoutsweep-report`, which upload-artifact refuses.
+  - The Action leaves Node 26 on the PATH for the steps after it (the README says so).
+- **Quota:** not limited.
+- **Exact next step:** human steps: create `main` from this branch and make it the default, open a pull request so `ci` and `action-test` run, then do the playground check. Phase 8 starts after that.

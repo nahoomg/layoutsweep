@@ -230,11 +230,11 @@ Inputs: `url` (required: the site to sweep, usually a preview deployment), `path
 
 Steps:
 1. If `github.event_name` is `pull_request_target`, print an error explaining why (the job would run the PR's code with write access) and exit 2.
-2. Set up pnpm and Node 26, install and build layoutsweep from the action's own checkout (`${{ github.action_path }}`), and run `pnpm exec playwright install --with-deps chromium` there.
+2. Set up Node 26, install and build layoutsweep from the action's own checkout (`${{ github.action_path }}`), and run `pnpm exec playwright install --with-deps chromium` there. pnpm runs through `npx`, at the version in the action's `packageManager` field: `pnpm/action-setup` reads `packageManager` from the calling repository's `package.json` and fails when that names another version or none.
 3. Run `check` on `url` joined with each path, or `diff --base <base-url> --head <url> --path …`, with `--write json=…`, `--write markdown=…`, `--write html=$RUNNER_TEMP/layoutsweep-report` and `LAYOUTSWEEP_ARTIFACT=layoutsweep-report` in the environment, and keep the exit code.
 4. Append the Markdown report to `$GITHUB_STEP_SUMMARY`, and set `verdict` from the JSON (`error` when no JSON was written).
 5. Upload `$RUNNER_TEMP/layoutsweep-report` with `actions/upload-artifact` as `layoutsweep-report`.
-6. With `comment: true` on a `pull_request` event: find the bot comment that starts with `<!-- layoutsweep-report -->` and update it, or create one, through `gh api`. A 403 (read-only token on a fork) prints a warning and continues.
+6. With `comment: true` on a `pull_request` event: find the bot comment that starts with `<!-- layoutsweep-report -->` and update it, or create one, through `gh api`. A 403 (read-only token on a fork) prints a warning and continues; so does any other failure to comment, so the job's result stays layoutsweep's.
 7. Exit with layoutsweep's exit code.
 
 Usage, shown in the README:
@@ -519,7 +519,7 @@ jobs:
 The `ci` job is the one required check, so the matrix can change without touching branch protection.
 
 ### 8.8 Release (Phase 7 writes it, Phase 8 uses it)
-`.github/workflows/release.yml` runs on tags `v*` with `permissions: contents: write, id-token: write`. It checks out the tag, sets up pnpm and Node 26, updates npm with `npm install -g npm@11` (staged publishing needs a recent npm 11), runs `pnpm install --frozen-lockfile`, installs Chromium, and runs `pnpm check`. It fails unless `package.json`'s version equals the tag without its `v`. Then it runs `npm stage publish` with no token: trusted publishing authenticates through OIDC and adds provenance. Last, it writes the tag's CHANGELOG section with `awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"` and runs `gh release create "$GITHUB_REF_NAME" --draft --notes-file "$RUNNER_TEMP/notes.md"`. The human approves the staged version on npmjs.com with 2FA, then publishes the draft release.
+`.github/workflows/release.yml` runs on tags `v*` with `permissions: contents: write, id-token: write`. It checks out the tag, sets up pnpm and Node 26, updates npm with `npm install -g npm@11` (staged publishing needs a recent npm 11), runs `pnpm install --frozen-lockfile`, installs Chromium, Firefox and WebKit (`pnpm check` runs the cross-browser tests), and runs `pnpm check`. It fails unless `package.json`'s version equals the tag without its `v`. Then it runs `npm stage publish` with no token: trusted publishing authenticates through OIDC and adds provenance. Last, it writes the tag's CHANGELOG section with `awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"` and runs `gh release create "$GITHUB_REF_NAME" --draft --notes-file "$RUNNER_TEMP/notes.md"`. The human approves the staged version on npmjs.com with 2FA, then publishes the draft release.
 
 ## 9. Quality system
 
