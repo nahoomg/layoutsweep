@@ -32,7 +32,7 @@ The second user is a reviewer in CI. The Action sweeps a PR's preview URL, compa
 - **AC1.2** Every page gets the setup of §6.1: the viewport height, `reducedMotion: 'reduce'`, the no-animation stylesheet injected before any page script runs, the `--wait` condition, then `document.fonts.ready`. `--cookie` and `--header` apply to the browser context.
 - **AC1.3** The sampled widths are every `--step` (default 16) from `--min` (default 320) to `--max` (default 1440), plus `--max`, plus b−1 and b for every breakpoint b in that range.
 - **AC1.4** Breakpoints are the first widths at which a media query changes, as §6.3 describes: `min-width: X` gives ⌈X⌉, `max-width: X` gives ⌊X⌋+1, the range syntax works the same way, and `em` and `rem` count as 16 px. In Chromium they come from CDP `CSS.getMediaQueries`, which includes cross-origin stylesheets. In Firefox and WebKit they come from the CSSOM, including nested and imported rules, and cross-origin sheets are skipped with a warning.
-- **AC1.5** After each resize, the collector runs only after two animation frames. A width is collected at most once per page load.
+- **AC1.5** After each resize, the collector runs only after two animation frames. During the sweep (sampling, bisection and the small-range scan), a width is collected at most once per page load; culprit checks (§6.8) and `sweepPage`'s confirmation (§6.7) collect again by design.
 - **AC1.6** The collector skips `head`, `script`, `style`, `template` and `noscript` elements and everything inside an `svg` (the `svg` itself is kept). It stops after 20,000 elements and reports a warning.
 - **AC1.7** Selectors follow §6.4 exactly. For the demo fixture, the badge is `section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) > div.badge-table`.
 
@@ -55,7 +55,7 @@ The second user is a reviewer in CI. The Action sweeps a PR's preview URL, compa
 
 **F4. Culprits** (§6.8, Chromium only)
 - **AC4.1** For each confirmed `viewport-protrusion`, `element-protrusion`, `collision` and `clipped-content` failure, layoutsweep reads the matched CSS rules of the failing elements through CDP, and lists the candidate declarations of §6.8, at most 8 per failure.
-- **AC4.2** A candidate is `confirmed` only when switching it off at the failure's middle width makes the failure disappear. layoutsweep then restores the original rule text and checks that the failure is back; if it isn't, the result is `unverified` and a warning says so.
+- **AC4.2** A candidate is `confirmed` only when switching it off at the failure's middle width makes the failure disappear. layoutsweep then restores the original rule text and checks that the failure is back; if it isn't, the result is `inconclusive` and a warning says so.
 - **AC4.3** For the demo fixture, `.promo { min-width: 400px }` at `demo.html:13` is a confirmed culprit and `.promo { width: 100% }` isn't; `.badge-table { width: 240px }` at `demo.html:18` is a confirmed culprit.
 - **AC4.4** A `small-range` failure's culprit is the pair of media queries around the gap. For the demo fixture: "no rule applies at 768: `(max-width: 767px)` ends at 767 and `(min-width: 769px)` starts at 769".
 - **AC4.5** In Firefox and WebKit, or with `--no-culprits`, culprits are skipped, and the report says why.
@@ -152,7 +152,7 @@ expect(fromTest.failures.filter((f) => f.confirmed)).toEqual([]);
 | `small-range` | Layout for N px | the container |
 | `clipped-content` | Clipped (right) or Clipped (bottom) | the clipping element |
 
-A failure's ID is `<type>@<selectors joined by " | ">`. Clipped content on both axes gives two failures, with `#x` and `#y` appended to the ID.
+A failure's ID is `<type>@<selectors joined by " | ">`. A `clipped-content` ID always ends in `#x` (right) or `#y` (bottom), so clipped content on both axes gives two failures.
 
 ### 4.4 JSON report (`"schema": 1`)
 ```json
@@ -171,6 +171,7 @@ A failure's ID is `<type>@<selectors joined by " | ">`. Clipped content on both 
       "breakpoints": [768, 769],
       "widths_checked": 110,
       "warnings": [],
+      "error": null,
       "failures": [
         {
           "id": "viewport-protrusion@section:nth-of-type(1) > div.promo",
@@ -184,7 +185,8 @@ A failure's ID is `<type>@<selectors joined by " | ">`. Clipped content on both 
             {"selector": ".promo", "property": "min-width", "value": "400px", "source": "demo.html", "line": 13, "result": "confirmed"},
             {"selector": ".promo", "property": "width", "value": "100%", "source": "demo.html", "line": 13, "result": "not-the-cause"}
           ],
-          "screenshot": "shots/01-viewport-protrusion.png"
+          "note": null,
+          "screenshot": "shots/04-viewport-protrusion.png"
         }
       ],
       "resize_only": []
@@ -194,7 +196,10 @@ A failure's ID is `<type>@<selectors joined by " | ">`. Clipped content on both 
 ```
 - `verdict` is `failures` or `no-failures` for `check`, and `new-failures` or `no-new-failures` for `diff`. In `diff`, `status` is `new`, `existing` or `fixed`; in `check` it's `null`. `path` is set in `diff`.
 - `detail` is measured at the failure's middle width (the first range's), the same width as the screenshot and the culprit checks.
-- `culprits[].result` is `confirmed`, `not-the-cause` or `unverified` (AC4.2). `source` is the stylesheet's file name for files, or its URL. `line` is 1-based.
+- `culprits[].result` is `confirmed`, `not-the-cause` or `inconclusive` (AC4.2). `source` is the stylesheet's file name for files, or its URL. `line` is 1-based.
+- `note` explains a failure that no declaration can be blamed for: for `small-range`, the media queries around the gap (AC4.4). Otherwise it's `null`.
+- `screenshot` is the PNG's path inside the HTML report's directory, numbered in report order across all pages, or `null` when no HTML report was requested.
+- `error` is the reason a page couldn't be swept (it failed to load), or `null`. A page with an error has no failures, and the run exits 3.
 - Lists are sorted: pages in command-line order, failures by first width and then ID, culprits by source line. Two runs compare equal apart from `seconds` (AC3.4).
 
 ### 4.5 Markdown report (the PR comment)
@@ -210,11 +215,11 @@ A failure's ID is `<type>@<selectors joined by " | ">`. Clipped content on both 
 | Sticks out of its parent | `… > div.sidebar:nth-of-type(1) > div.badge-table` | 768–956 | `.badge-table { width: 240px }` (demo.html:18) |
 | Layout for 1 px | `section.grid:nth-of-type(5)` | 768 | no rule applies at 768: `(max-width: 767px)` ends at 767 and `(min-width: 769px)` starts at 769 |
 
-…and 4 more in the full report. Screenshots are in this run's `layoutsweep-report` artifact.
+Screenshots are in this run's `layoutsweep-report` artifact.
 
 <sub>layoutsweep 1.0.0 · Chromium 160 · "No layout failure found" covers the widths checked, not every state of the page.</sub>
 ````
-The table lists at most 20 failures per page and shortens selectors longer than 60 characters from the left, with `…`. In `diff` mode it lists new failures only, and adds a line with the counts of existing and fixed ones.
+The example shows three of the demo's seven rows. The table lists at most 20 failures per page, in the order of §4.4; past that, a line says "…and N more in the full report." A selector longer than 60 characters keeps as many of its last parts as fit in 60 characters after a leading `… > `. In `diff` mode it lists new failures only, and adds a line with the counts of existing and fixed ones.
 
 ### 4.6 HTML report
 `DIR/index.html` and `DIR/shots/`. One page, with inline CSS and no scripts, fonts, or external images. For each swept page: the URL, the widths checked, and its failures. For each failure: the label, the selectors, a bar from `min` to `max` with its ranges shaded and labelled, the detail, the culprits with their results, and the screenshot. It works when opened from disk.
@@ -244,7 +249,7 @@ jobs:
     steps:
       - uses: actions/checkout@<full commit SHA>  # pin, with the version in a comment
       - run: npm ci && npm run build && (npx serve -l 8080 dist &) && sleep 2  # or your preview URL
-      - uses: <owner>/layoutsweep@v1
+      - uses: nahoomg/layoutsweep@v1
         with:
           url: http://127.0.0.1:8080
           paths: |
@@ -325,8 +330,8 @@ fixtures/demo.html   the demo fixture (§12.1), shipped in the package
 ### 6.4 The collector and selectors
 `collect({ ignore, limit })` runs in the page and returns `{ vw, sw, els, truncated }`: `document.documentElement.clientWidth` and `scrollWidth`, the element records, and whether `limit` (20,000) cut the walk short.
 - **Walk:** the elements under `document.body`, in document order. It skips `head`, `script`, `style`, `template` and `noscript` elements, elements matching an `ignore` selector, and the children of any `svg`.
-- **Record:** `sel`; `parent` (the index of the nearest collected ancestor, or −1); the box from `getBoundingClientRect()` plus `scrollX` and `scrollY` as `x`, `y`, `w`, `h`; the computed `display`, `visibility`, `position`, `opacity` (a number), `overflowX`, `overflowY`, `textOverflow`, `-webkit-line-clamp` and `clip`; and `clipOverX` and `clipOverY`.
-- **Clip overflow:** for an axis whose overflow is `hidden` or `clip`, the farthest right (or bottom) edge among the element's descendant elements' boxes and its non-blank text nodes' range rectangles, minus the padding box's edge: `rect.right − borderRightWidth` (or `rect.bottom − borderBottomWidth`). 0 when the axis doesn't hide overflow.
+- **Record:** `sel`; `parent` (the index of the nearest collected ancestor, or −1); the box from `getBoundingClientRect()` plus `scrollX` and `scrollY` as `x`, `y`, `w`, `h`; the computed `display`, `visibility`, `position`, `opacity` (a number: the element's computed opacity times its collected ancestors', so content inside a transparent container counts as invisible), `overflowX`, `overflowY`, `textOverflow`, `-webkit-line-clamp` and `clip`; and `clipOverX` and `clipOverY`.
+- **Clip overflow:** for an axis whose overflow is `hidden` or `clip`, the farthest right (or bottom) edge among the element's visible descendant elements' boxes (AC2.7) and its non-blank text nodes' range rectangles, minus the padding box's edge: `rect.right − borderRightWidth` (or `rect.bottom − borderBottomWidth`). A descendant that doesn't show overflow on that axis (any `overflow` but `visible`) contributes its own box, not its content, which it clips itself. 0 when the axis doesn't hide overflow or nothing reaches past the edge.
 - **Selector:** from the element up to, but not including, `body`, build one part per element: the lower-case tag; if the element has an `id` that's unique in the document, `tag#id` (escaped with `CSS.escape`), and stop climbing; otherwise each class in DOM order as `.class` (escaped), then `:nth-of-type(n)` when the parent has more than one child element with the same tag (n counts from 1 among those). Join the parts with ` > `.
 
 ### 6.5 The detectors
@@ -349,8 +354,8 @@ For each failure, take each range's middle width ⌊(first + last) / 2⌋ in ord
 
 ### 6.8 Culprits (Chromium)
 - **Setup:** a CDP session per page, with `DOM.enable` and `CSS.enable` sent before navigating. Every `CSS.styleSheetAdded` event's header is kept: `styleSheetId`, `sourceURL`, `startLine`.
-- **Candidates:** at the failure's middle width, on the swept page, find each failing element's node (`DOM.getDocument` with `depth: 0`, then `DOM.querySelector` with its selector) and its `CSS.getMatchedStylesForNode`. For `clipped-content`, also use the descendants whose boxes reach past the edge. Keep the declarations in rules with origin `regular` and a source range, whose property is one of `width`, `min-width`, `max-width`, `height`, `min-height`, `flex`, `flex-basis`, `flex-shrink`, `grid-template-columns`, `white-space`, `left`, `right`, `top`, `margin-left`, `margin-right`, `padding-left` or `padding-right`, and whose value contains a length with a unit (`px`, `rem`, `em`, `ch`, `vw`, `%`) or `nowrap`. Take them from the last matched rule backwards, at most 8.
-- **Proof:** for each candidate, check that the failure is present. Replace the rule's style text with one in which the declaration's text is commented out (`/* … */`), through `CSS.setStyleTexts`. Wait two animation frames, collect and detect. Then read the rule's new range (`getMatchedStylesForNode` again, same sheet and selector), restore the original text, and collect and detect again. The result is `confirmed` when the failure was gone with the declaration off and back after the restore; `not-the-cause` when it stayed; and `unverified`, with a warning, when it didn't come back.
+- **Candidates:** at the failure's middle width, on the swept page, find each failing element's node (`DOM.getDocument` with `depth: 0`, then `DOM.querySelector` with its selector) and its `CSS.getMatchedStylesForNode`. For `clipped-content`, also use the descendants whose boxes reach past the edge. Keep the declarations in rules with origin `regular` and a source range, whose property is one of `width`, `min-width`, `max-width`, `height`, `min-height`, `flex`, `flex-basis`, `flex-shrink`, `grid-template-columns`, `white-space`, `left`, `right`, `top`, `margin-left`, `margin-right`, `padding-left` or `padding-right`, and whose value contains a length with a unit (`px`, `rem`, `em`, `ch`, `vw`, `%`) or `nowrap`. Take them from the last matched rule's last declaration backwards, at most 8.
+- **Proof:** for each candidate, check that the failure is present. Replace the rule's style text with one in which the declaration's text is commented out (`/* … */`), through `CSS.setStyleTexts`. Wait two animation frames, collect and detect. Then take the rule's new range from the style that `CSS.setStyleTexts` returns, restore the original text in a `finally` block, wait two animation frames, and collect and detect again. The result is `confirmed` when the failure was gone with the declaration off and back after the restore; `not-the-cause` when it stayed; and `inconclusive`, with a warning, when it didn't come back.
 - **Source and line:** the header's `sourceURL` (the file name for `file://` URLs), and the line `header.startLine + range.startLine + 1`.
 - **Small-range:** from the parsed breakpoints, name the query that stops applying just before the range and the one that starts applying just after it (AC4.4).
 
@@ -373,7 +378,7 @@ At the failure's middle width on the swept page: scroll the first element into v
 - Node 26 (Active LTS since Oct 28, 2026). Node 22 and 24 are supported and tested.
 - TypeScript 7.0, the native compiler (stable since Jul 8, 2026). Only the `tsc` command is used; its programmatic API isn't stable until 7.1.
 - Playwright 1.66, the latest on Dec 14, 2026 (Chromium 160, Firefox 162, WebKit 27.2).
-- Vitest 5, Biome 2.5 and pnpm 11 (which needs Node 22 or later).
+- Vitest 5, Biome 2.5 (pinned at 2.5.15; 2.6 was already out on Dec 14, 2026) and pnpm 11 (11.29.1; pnpm 12 was already out), which needs Node 22 or later.
 - GitHub Actions are pinned to full commit SHAs, with the version in a comment. Phase 0 looks each one up with `gh api repos/<action>/releases/latest --jq .tag_name`, then `gh api repos/<action>/commits/<tag> --jq .sha`.
 
 ### 8.2 Layout
@@ -401,16 +406,16 @@ At the failure's middle width on the swept page: scroll the first element into v
   "description": "Find the exact viewport widths where a responsive layout breaks, and the CSS behind each failure.",
   "type": "module",
   "license": "MIT",
-  "author": "<owner-name>",
-  "repository": {"type": "git", "url": "git+https://github.com/<owner>/layoutsweep.git"},
-  "homepage": "https://github.com/<owner>/layoutsweep#readme",
-  "bugs": "https://github.com/<owner>/layoutsweep/issues",
+  "author": "nahoomg",
+  "repository": {"type": "git", "url": "git+https://github.com/nahoomg/layoutsweep.git"},
+  "homepage": "https://github.com/nahoomg/layoutsweep#readme",
+  "bugs": "https://github.com/nahoomg/layoutsweep/issues",
   "keywords": ["responsive", "layout", "css", "overflow", "playwright", "testing", "reflow", "accessibility"],
   "bin": {"layoutsweep": "dist/cli.js"},
   "exports": {".": {"types": "./dist/index.d.ts", "default": "./dist/index.js"}},
   "files": ["dist", "fixtures/demo.html"],
   "engines": {"node": ">=22"},
-  "packageManager": "pnpm@<the pnpm 11 version from pnpm --version>",
+  "packageManager": "pnpm@11.29.1",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -422,7 +427,7 @@ At the failure's middle width on the swept page: scroll the first element into v
   },
   "dependencies": {"playwright": "^1.66.0"},
   "devDependencies": {
-    "@biomejs/biome": "<the 2.5.x version that pnpm add installs, exact>",
+    "@biomejs/biome": "2.5.15",
     "@types/node": "^22.0.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.0"
@@ -541,16 +546,23 @@ The `ci` job is the one required check, so the matrix can change without touchin
 - npm: `npx layoutsweep check <url>`, or `pnpm add -D layoutsweep` for the library. Browsers come from Playwright: the first run without one exits 3 with the install command.
 - Releases: §8.8. The human approves each staged version on npmjs.com and publishes the draft GitHub release.
 - Before Phase 0 ends, the human reserves the name with a placeholder. In the scaffold, run `npm login`, `npm version 0.0.0 --no-git-tag-version`, `pnpm build` and `npm stage publish`, approve the staged version on npmjs.com with 2FA, then `git checkout package.json`. npm's staged publishing can create new packages.
-- Phase 8: on npmjs.com, add a trusted publisher to `layoutsweep` (GitHub Actions; owner `<owner>`; repository `layoutsweep`; workflow `release.yml`; staged publishing only) no more than 48 hours before pushing the tag, because npm expires unvalidated trusted-publisher configurations after 48 hours.
-- The Action: `uses: <owner>/layoutsweep@v1`. At each release the human moves the `v1` tag.
+- Phase 8: on npmjs.com, add a trusted publisher to `layoutsweep` (GitHub Actions; owner `nahoomg`; repository `layoutsweep`; workflow `release.yml`; staged publishing only) no more than 48 hours before pushing the tag, because npm expires unvalidated trusted-publisher configurations after 48 hours.
+- The Action: `uses: nahoomg/layoutsweep@v1`. At each release the human moves the `v1` tag.
 
-## 11. Decisions to confirm in the first session
-1. **Names.** Product, package, CLI and repo `layoutsweep`, free on npm on Dec 14, 2026. Check that the repo name is free under your account. Fallbacks: `everywidth` and `reflowcheck`, both free on npm on Dec 14, 2026.
-2. **GitHub owner and visibility.** The owner comes from `gh api user --jq .login`. Replace every `<owner>` with it, and `<owner-name>` with `gh api user --jq '.name // .login'`. The repo is public.
-3. **Defaults.** `min = 320`, `max = 1440`, `step = 16`, `height = 900`, `settle = 500`, `concurrency = 2`, `timeout = 30`, the 1 px thresholds, the 4 px small-range limit and the 20,000-element limit. Confirm or change them.
+## 11. Decisions (resolved Dec 14, 2026)
+1. **Names.** Product, package, CLI and repo `layoutsweep`. The repo `nahoomg/layoutsweep` already existed (public, created Dec 14, 2026), so Phase 0 pushes `main` instead of running `gh repo create`. The human reserves the npm name (§10); fallbacks `everywidth` and `reflowcheck`.
+2. **GitHub owner and visibility.** Owner `nahoomg`. The owner name is also `nahoomg`: the cloud session that resolved this couldn't read the profile's display name, and `.name // .login` falls back to the login. Change it in `package.json` and `LICENSE` if you want your full name there. The repo is public.
+3. **Defaults.** Confirmed: `min = 320`, `max = 1440`, `step = 16`, `height = 900`, `settle = 500`, `concurrency = 2`, `timeout = 30`, the 1 px thresholds, the 4 px small-range limit and the 20,000-element limit.
 4. **Browsers in CI:** Chromium, Firefox and WebKit.
-5. **Playground repo** for Phase 7: `<owner>/layoutsweep-playground`, public, archived after launch.
-6. **Campaign pages** (§9.3): chosen in Phase 6.
+5. **Playground repo** for Phase 7: `nahoomg/layoutsweep-playground`, public, archived after launch. The human creates it.
+6. **Campaign pages** (§9.3): chosen by the human in Phase 6.
+7. **Contradictions found in review, and their fixes:**
+   - AC6.6 bans "verified", so the culprit result for a failure that doesn't come back is `inconclusive`, not `unverified` (AC4.2, §4.4, §6.8).
+   - §4.4's example names its screenshot `04-…`: sorted by first width and then ID, the demo's sideways scroll is its fourth failure. §4.5's example is an excerpt; "…and N more" appears only past 20 rows.
+   - AC1.5's "collected at most once" covers the sweep; culprit checks and `sweepPage`'s confirmation collect again.
+   - Every `clipped-content` ID carries `#x` or `#y` (§4.3, §6.5, §12.2).
+   - The collector multiplies opacity down the tree and ignores invisible content when measuring clipping, and content clipped by a nested container counts as that container's box (§6.4). Both follow AC2.7's intent.
+   - JSON adds `note` (the small-range explanation), page `error`, and `screenshot: null` without an HTML report (§4.4).
 
 ## 12. End-to-end verification scenario
 
@@ -669,4 +681,4 @@ If the final implementation differs on any value above, record the evidence in P
 5. Expect no `[data-layoutsweep]` element and no edited stylesheet left in the page after the run (AC5.2, AC4.2).
 
 ### 12.5 The Action on the playground repo (manual, Phase 7)
-`<owner>/layoutsweep-playground` holds a small page with no failures, `site/index.html`, that includes a full-width `.promo` banner, and the usage workflow of §4.7, which serves `site/` with `python3 -m http.server 8080` and points at `<owner>/layoutsweep@<the Phase 7 branch SHA>`. On main the job passes. A PR that adds `.promo { min-width: 400px }` must fail the job, put the report in the job summary, upload the artifact, and post one comment listing one `viewport-protrusion` from 320 to 399. A second commit to the PR must update that comment, not add another.
+`nahoomg/layoutsweep-playground` holds a small page with no failures, `site/index.html`, that includes a full-width `.promo` banner, and the usage workflow of §4.7, which serves `site/` with `python3 -m http.server 8080` and points at `nahoomg/layoutsweep@<the Phase 7 branch SHA>`. On main the job passes. A PR that adds `.promo { min-width: 400px }` must fail the job, put the report in the job summary, upload the artifact, and post one comment listing one `viewport-protrusion` from 320 to 399. A second commit to the PR must update that comment, not add another.

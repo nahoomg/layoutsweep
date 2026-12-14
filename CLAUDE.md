@@ -47,7 +47,7 @@ Docs, read by path (don't @-import them): spec `docs/SPEC.md`, phases `docs/PLAN
 - Conventional Commits, one logical change per commit, subject at most 72 characters. Use the planned messages in `docs/PLAN.md`.
 - From the first code commit on, every commit passes `pnpm check`.
 - Never commit secrets, `.env` files, reports or `.claude/state/`.
-- Never force-push and never push to main. The only push to main is Phase 0's initial `gh repo create --push`.
+- Never force-push and never push to main. The only push to main is Phase 0's initial `git push -u origin main` (the repo already exists).
 - One PR per phase, opened with `gh pr create`. The human merges it with a merge commit. Tags, npm publishing and GitHub releases are the human's job.
 
 ## Known gotchas

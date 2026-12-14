@@ -21,7 +21,7 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Tasks**
 - [ ] Record the SPEC §11 decisions on main as `docs: resolve open decisions` (first-session prompt), before creating the repo. Replace `<owner>` and `<owner-name>` in every doc with the values from `gh api user`.
 - [ ] Check prerequisites and record the versions in PROGRESS: `node --version`, `pnpm --version` (11.x), `gh auth status`.
-- [ ] Create the repo: `gh repo create layoutsweep --public --source . --remote origin --push` (or the name confirmed in the first session).
+- [ ] Create the repo: `nahoomg/layoutsweep` already exists (public), so push main with `git push -u origin main` instead of `gh repo create … --push`.
 - [ ] Allow merge commits only: `gh repo edit --enable-merge-commit --enable-squash-merge=false --enable-rebase-merge=false --delete-branch-on-merge`.
 - [ ] `git switch -c phase-0-scaffold`
 - [ ] `package.json` as SPEC §8.3, with the dependencies added through `pnpm add` and `pnpm add -D` so the lockfile records them; `tsconfig.json` and `tsconfig.build.json` as §8.4; `biome.json` as §8.5; `vitest.config.ts` as §8.6; `.github/workflows/ci.yml` as §8.7, with every action pinned to a commit SHA looked up as §8.1 describes. Then `pnpm exec playwright install --with-deps chromium firefox webkit`.
@@ -29,7 +29,7 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 - [ ] `fixtures/demo.html`, exactly as SPEC §12.1.
 - [ ] `test/fixture.test.ts`, test `premise: the fixture's widest layout is clean and 320 scrolls sideways`. With plain Playwright and no layoutsweep code: at 1440, the page doesn't scroll sideways, the badge is inside the sidebar, the logo and search don't overlap, the four nav links share one row, the grid's three children share one row, and neither the button's nor the teaser's content reaches past its box. At 320, the page scrolls sideways. This proves the premise: at desktop width the fixture looks fine.
 - [ ] Docs and repo files:
-  - LICENSE: MIT, 2027, with the name from `gh api user`
+  - LICENSE: MIT, 2026, with the owner name of SPEC §11
   - README stub: a one-sentence pitch and status "in development"
   - CONTRIBUTING.md
   - CHANGELOG.md: Keep a Changelog, with an `Unreleased` section
@@ -184,7 +184,7 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 
 **Tests to add:**
 - `AC4.1 lists the promo's candidate declarations`
-- `AC4.2 a confirmed culprit is restored and rechecked`, `AC4.2 a culprit whose failure doesn't come back is unverified`
+- `AC4.2 a confirmed culprit is restored and rechecked`, `AC4.2 a culprit whose failure doesn't come back is inconclusive`
 - `AC4.3 the demo fixture's culprits`
 - `AC4.4 the small-range media query pair`
 - `AC4.5 culprits are skipped in Firefox, WebKit and with --no-culprits`
@@ -272,7 +272,7 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 - [ ] `action.yml` (composite) with its logic in `action/run.sh` and `action/comment.sh`, so tests can run them directly.
 - [ ] `.github/workflows/action-test.yml`: on pull requests, serve `fixtures/` on a local port, run `uses: ./` on the demo page with `continue-on-error: true`, then assert that the step failed and `verdict` is `failures`.
 - [ ] `.github/workflows/release.yml` as SPEC §8.8.
-- [ ] Human step: create `<owner>/layoutsweep-playground` (ask first) and run the manual check of SPEC §12.5. Record the result, with links, in PROGRESS.
+- [ ] Human step: create `nahoomg/layoutsweep-playground` (ask first) and run the manual check of SPEC §12.5. Record the result, with links, in PROGRESS.
 
 **Acceptance criteria:** AC10.1–AC10.3 by tests; AC10.4 by hand.
 
