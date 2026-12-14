@@ -92,3 +92,29 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
   - Firefox and WebKit take about twice as long as Chromium on the demo.
 - **Quota:** not limited.
 - **Exact next step:** Phase 4, culprits (§6.8) and screenshots (§6.9).
+
+### 2026-12-14 — Phase 4: culprits and screenshots — session 1
+- **Done:** `feat(culprit): find candidate declarations through CDP` (66a4341), `docs: count a culprit only when its elements stay visible` (2814f95, ADR 0005), `feat(culprit): prove culprits by switching them off and restoring` (0d09297), `feat(shots): outline failures and save cropped screenshots` (41cdd27), `docs: record the demo fixture's full culprit list` (72fc429). Tests for AC4.1–AC4.5, AC5.1 and AC5.2.
+- **Verification:**
+  - `pnpm check` in a clean worktree exits 0 on 66a4341 (64 tests), 2814f95 (64), 0d09297 (72) and 41cdd27 (75).
+  - `node dist/cli.js check fixtures/demo.html` prints the culprits `demo.html:13 (.promo { min-width: 400px })` and `demo.html:18 (.badge-table { width: 240px })`, and the note "no rule applies at 768: …" on the grid, then exits 1, in about 10 s.
+  - Screenshots of the demo's seven failures come out in Chromium, Firefox and WebKit, named as in §4.4's example (`shots/04-viewport-protrusion.png`).
+  - Mutation checks:
+    - Without the ADR 0005 guard, AC4.3 fails.
+    - Without the restore, AC4.2 fails.
+    - With the outlines left in place, AC5.2 fails.
+    - With a 20 px margin, or a red parent outline, AC5.1 fails.
+- **Decisions and why:**
+  - ADR 0005: switching off `.promo { height: 40px }` empties the promo to 0 px, which AC2.7 hides, so its sideways scroll "disappeared". With the declaration off, the failure now counts as present when an element of the failure, or the one the declaration was found on, is no longer visible. AC4.2 and §6.8 say so.
+  - For `clipped-content`, the extra candidates come from the collected descendants whose boxes reach at least 1 px past the padding edge. The edge is measured in the page with the computed border width. Candidates are deduplicated by their place in the stylesheet.
+  - When a failure doesn't come back after a restore, its other candidates are `inconclusive` with one warning, because the page no longer shows the failure. An error in a CDP edit stops the culprit checks for that page, with a warning.
+  - The small-range note is part of §6.8, so Firefox, WebKit and `--no-culprits` skip it with the rest. The skip warning appears only on pages with a confirmed failure.
+  - Culprits and screenshots use the first range's middle width, or that range's first width when the failure isn't present at the middle on the swept page. The detail uses the same width.
+  - Outline boxes go into `<html>`, outside `<body>`, so the collector never walks them. They use important inline styles, so page rules can't hide them, and `outline-offset: -2px`, so the outline stays inside a crop clamped at the page's edge.
+  - Screenshots are taken only when `runSweep` is asked to. Phase 5's `--write html` will ask. They stay in memory until they're numbered in report order.
+- **Deviations from the spec:** ADR 0005, now part of the spec. The CLI can't ask for screenshots until Phase 5.
+- **Open issues:**
+  - The demo's toolbar overlap has no confirmed culprit. Its boxes are empty, so without a width or height they have no area (ADR 0005).
+  - If the human wants a culprit on that line, giving `.logo` and `.search` some text would do it. But the fixture's line numbers are part of AC4.3, so the text must go in the body, not the styles.
+- **Quota:** not limited.
+- **Exact next step:** Phase 5, the reports, exit codes and the library API.

@@ -175,10 +175,10 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F4, F5, §6.8, §6.9.
 
 **Tasks**
-- [ ] `src/culprit.ts`: the CDP setup, candidates, the proof with restore and re-check, sources and lines, and the small-range message.
-- [ ] `src/shots.ts`: outlines, the cropped screenshot, and cleanup.
-- [ ] Wire both into `sweep` at each confirmed failure's middle width.
-- [ ] Record the fixture's full culprit list in SPEC §12.3 in a `docs:` commit.
+- [x] `src/culprit.ts`: the CDP setup, candidates, the proof with restore and re-check, sources and lines, and the small-range message.
+- [x] `src/shots.ts`: outlines, the cropped screenshot, and cleanup.
+- [x] Wire both into `sweep` at each confirmed failure's middle width.
+- [x] Record the fixture's full culprit list in SPEC §12.3 in a `docs:` commit.
 
 **Acceptance criteria:** AC4.1–AC4.5, AC5.1, AC5.2.
 
