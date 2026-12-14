@@ -113,6 +113,21 @@ export interface PageResult {
   resize_only: Failure[];
 }
 
+/** The overall result: `failures` or `no-failures` for `check`, the `new-` forms for `diff`. */
+export type Verdict = 'failures' | 'no-failures' | 'new-failures' | 'no-new-failures';
+
+/** The JSON report (SPEC §4.4), which every other format is rendered from. */
+export interface Report {
+  schema: 1;
+  tool: { name: 'layoutsweep'; version: string };
+  browser: { name: BrowserName; version: string };
+  options: { min: number; max: number; step: number; height: number };
+  seconds: number;
+  verdict: Verdict;
+  counts: { pages: number; failures: number; resize_only: number };
+  pages: PageResult[];
+}
+
 /** Options for `sweepPage` and `sweepUrl` (SPEC §4.2). */
 export interface SweepOptions {
   /** The narrowest width, default 320. */

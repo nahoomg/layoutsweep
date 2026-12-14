@@ -1,7 +1,14 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/dist", "!**/fixtures", "!**/test/snapshots", "!**/campaign/out"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/fixtures",
+      "!**/test/snapshots",
+      "!**/test/golden",
+      "!**/campaign/out"
+    ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "linter": { "enabled": true, "rules": { "recommended": true } },

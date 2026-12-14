@@ -1,0 +1,19 @@
+file:///work/fixtures/demo.html (116 widths checked, 320–1440 px)
+  320–599  Clipped (bottom)          section:nth-of-type(11) > div.teaser: 10 px of content hidden at the bottom · culprit demo.html:56 (.teaser { height: 40px }) · culprit demo.html:56 (.teaser { width: 50% })
+  320–796  Clipped (right)           section:nth-of-type(6) > div.btn: 60.5 px of content hidden at the right · culprit demo.html:41 (.btn { width: 25% }) · culprit demo.html:42 (.btn .label { width: 200px })
+  320–419  Overlap                   section.toolbar:nth-of-type(3) > div.logo:nth-of-type(1) | section.toolbar:nth-of-type(3) > div.search:nth-of-type(2): overlap of 51 × 40 px
+  320–399  Sideways scroll           section:nth-of-type(1) > div.promo: right edge at 400 px in a 359 px viewport · culprit demo.html:13 (.promo { min-width: 400px })
+  540–719  Wraps alone               section:nth-of-type(4) > nav.nav > a:nth-of-type(4): rows 3+1
+  768–956  Sticks out of its parent  section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) > div.badge-table: out of section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) by 24.5 px · culprit demo.html:18 (.badge-table { width: 240px })
+  768      Layout for 1 px           section.grid:nth-of-type(5): rows 2+1, between 1+1+1 and 3 · no rule applies at 768: `(max-width: 767px)` ends at 767 and `(min-width: 769px)` starts at 769
+
+https://shop.example/pricing (81 widths checked, 320–1440 px)
+  no layout failure found at 81 widths
+  resize-only (didn't reproduce on a fresh load):
+    320–355  Sideways scroll  body > div#chat: right edge at 380 px in a 337 px viewport
+  warning: the page has more than 20000 elements; only the first 20000 were checked
+
+https://shop.example/missing
+  error: couldn't load https://shop.example/missing: HTTP 404
+
+7 layout failures on 3 pages, 1 resize-only, 1 page not loaded (chromium 160.0.8195.19, 10.7 s)

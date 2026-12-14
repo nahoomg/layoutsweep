@@ -1,83 +1,79 @@
-import type { RunResult } from '../sweep.js';
-import type { Failure, PageResult, Range } from '../types.js';
+import type { Failure, PageResult, Report } from '../types.js';
+import { confirmedCulprits, formatRanges, label, noFailure, summary } from './common.js';
 
-/** The label of a failure in text and Markdown reports (SPEC §4.3). */
-export function label(failure: Failure): string {
-  switch (failure.type) {
-    case 'viewport-protrusion':
-      return 'Sideways scroll';
-    case 'element-protrusion':
-      return 'Sticks out of its parent';
-    case 'collision':
-      return 'Overlap';
-    case 'wrapping':
-      return 'Wraps alone';
-    case 'small-range': {
-      const [first, last] = failure.ranges[0] ?? [0, 0];
-      return `Layout for ${last - first + 1} px`;
-    }
-    case 'clipped-content':
-      return failure.id.endsWith('#y') ? 'Clipped (bottom)' : 'Clipped (right)';
-  }
+/** How the text report looks. */
+export interface TextOptions {
+  /** ANSI colours, for a terminal (SPEC §4.1). */
+  color: boolean;
 }
 
-/** Ranges as `320–399, 768`. */
-export function formatRanges(ranges: readonly Range[]): string {
-  return ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
+const STYLES = { bold: [1, 22], red: [31, 39], green: [32, 39], yellow: [33, 39] } as const;
+
+type Paint = (style: keyof typeof STYLES, text: string) => string;
+
+function painter(color: boolean): Paint {
+  if (!color) return (_style, text) => text;
+  return (style, text) => `\x1b[${STYLES[style][0]}m${text}\x1b[${STYLES[style][1]}m`;
 }
 
 /** A failure's confirmed culprits as `file:line`, and its note. */
 function explanation(failure: Failure): string {
-  const parts = failure.culprits
-    .filter((c) => c.result === 'confirmed')
-    .map((c) => `culprit ${c.source}:${c.line} (${c.selector} { ${c.property}: ${c.value} })`);
+  const parts = confirmedCulprits(failure).map(
+    (c) => `culprit ${c.source}:${c.line} (${c.selector} { ${c.property}: ${c.value} })`,
+  );
   if (failure.note !== null) parts.push(failure.note);
   return parts.map((p) => ` · ${p}`).join('');
 }
 
-function failureLines(failures: readonly Failure[]): string[] {
+/** One line per failure: ranges, label and elements in aligned columns, then the detail. */
+function failureLines(
+  failures: readonly Failure[],
+  paint: Paint,
+  style: 'red' | 'yellow',
+): string[] {
   const ranges = failures.map((f) => formatRanges(f.ranges));
   const labels = failures.map(label);
   const rangeWidth = Math.max(0, ...ranges.map((r) => r.length));
   const labelWidth = Math.max(0, ...labels.map((l) => l.length));
-  return failures.map(
-    (f, i) =>
-      `  ${(ranges[i] ?? '').padEnd(rangeWidth)}  ${(labels[i] ?? '').padEnd(labelWidth)}  ` +
-      `${f.elements.join(' | ')}: ${f.detail}${explanation(f)}`,
-  );
+  return failures.map((f, i) => {
+    const name = labels[i] ?? '';
+    return (
+      `  ${(ranges[i] ?? '').padEnd(rangeWidth)}  ${paint(style, name)}${' '.repeat(labelWidth - name.length)}  ` +
+      `${f.elements.join(' | ')}: ${f.detail}${explanation(f)}`
+    );
+  });
 }
 
-function pageLines(page: PageResult, min: number, max: number): string[] {
-  const lines = [page.url];
-  if (page.error !== null) return [...lines, `  error: ${page.error}`];
-  lines[0] = `${page.url} (${page.widths_checked} widths checked, ${min}–${max} px)`;
+function pageLines(page: PageResult, report: Report, paint: Paint): string[] {
+  if (page.error !== null)
+    return [paint('bold', page.url), `  ${paint('red', 'error:')} ${page.error}`];
+  const { min, max } = report.options;
+  const lines = [
+    `${paint('bold', page.url)} (${page.widths_checked} widths checked, ${min}–${max} px)`,
+  ];
   if (page.failures.length === 0) {
-    lines.push(`  no layout failure found at ${page.widths_checked} widths`);
+    lines.push(`  ${paint('green', noFailure(page.widths_checked))}`);
   } else {
-    lines.push(...failureLines(page.failures));
+    lines.push(...failureLines(page.failures, paint, 'red'));
   }
   if (page.resize_only.length > 0) {
-    lines.push("  resize-only (didn't reproduce on a fresh load):");
-    lines.push(...failureLines(page.resize_only).map((l) => `  ${l}`));
+    lines.push(`  ${paint('yellow', "resize-only (didn't reproduce on a fresh load):")}`);
+    lines.push(...failureLines(page.resize_only, paint, 'yellow').map((l) => `  ${l}`));
   }
-  for (const warning of page.warnings) lines.push(`  warning: ${warning}`);
+  for (const warning of page.warnings) lines.push(`  ${paint('yellow', 'warning:')} ${warning}`);
   return lines;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-/** The text report (AC6.1): each page, its failures by first width, and a summary line. */
-export function renderText(run: RunResult, options: { min: number; max: number }): string {
+/**
+ * The text report (AC6.1): each page with its failures by first width, each with its ranges,
+ * label, elements, detail and confirmed culprits, then a summary line.
+ */
+export function renderText(report: Report, options: TextOptions): string {
+  const paint = painter(options.color);
   const lines: string[] = [];
-  for (const page of run.pages) lines.push(...pageLines(page, options.min, options.max), '');
-  const failures = run.pages.reduce((n, p) => n + p.failures.length, 0);
-  const resizeOnly = run.pages.reduce((n, p) => n + p.resize_only.length, 0);
-  const errors = run.pages.filter((p) => p.error !== null).length;
-  let summary = `${plural(failures, 'layout failure', 'layout failures')} on ${plural(run.pages.length, 'page', 'pages')}`;
-  if (resizeOnly > 0) summary += `, ${resizeOnly} resize-only`;
-  if (errors > 0) summary += `, ${plural(errors, 'page', 'pages')} not loaded`;
-  lines.push(`${summary} (${run.browser.name} ${run.browser.version}, ${run.seconds} s)`);
+  for (const page of report.pages) lines.push(...pageLines(page, report, paint), '');
+  lines.push(
+    `${paint('bold', summary(report))} (${report.browser.name} ${report.browser.version}, ${report.seconds} s)`,
+  );
   return `${lines.join('\n')}\n`;
 }

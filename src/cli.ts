@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { toUrl } from './browser.js';
 import { LayoutsweepError, UsageError } from './errors.js';
+import { toReport } from './report/json.js';
 import { renderText } from './report/text.js';
 import { DEFAULTS, type RunOptions, runSweep } from './sweep.js';
 import type { BrowserName } from './types.js';
@@ -204,11 +205,12 @@ function parseCheck(args: readonly string[], io: Io): CheckCommand {
 async function runCheck(args: readonly string[], io: Io): Promise<number> {
   const command = parseCheck(args, io);
   const result = await runSweep(command.urls, command.run);
-  io.out(renderText(result, { min: command.run.min, max: command.run.max }));
-  const errors = result.pages.filter((p) => p.error !== null);
+  const report = toReport(result, command.run, ownVersion);
+  io.out(renderText(report, { color: command.color }));
+  const errors = report.pages.filter((p) => p.error !== null);
   for (const page of errors) io.err(`layoutsweep: ${page.error}\n`);
   if (errors.length > 0) return 3;
-  if (command.failOn === 'failure' && result.pages.some((p) => p.failures.length > 0)) return 1;
+  if (command.failOn === 'failure' && report.pages.some((p) => p.failures.length > 0)) return 1;
   return 0;
 }
 

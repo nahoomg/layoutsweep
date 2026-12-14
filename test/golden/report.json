@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "tool": {
+    "name": "layoutsweep",
+    "version": "1.0.0"
+  },
+  "browser": {
+    "name": "chromium",
+    "version": "160.0.8195.19"
+  },
+  "options": {
+    "min": 320,
+    "max": 1440,
+    "step": 16,
+    "height": 900
+  },
+  "seconds": 10.7,
+  "verdict": "failures",
+  "counts": {
+    "pages": 3,
+    "failures": 7,
+    "resize_only": 1
+  },
+  "pages": [
+    {
+      "url": "file:///work/fixtures/demo.html",
+      "path": null,
+      "breakpoints": [768, 769],
+      "widths_checked": 116,
+      "warnings": [],
+      "error": null,
+      "failures": [
+        {
+          "id": "clipped-content@section:nth-of-type(11) > div.teaser#y",
+          "type": "clipped-content",
+          "elements": [
+            "section:nth-of-type(11) > div.teaser"
+          ],
+          "ranges": [[320, 599]],
+          "detail": "10 px of content hidden at the bottom",
+          "confirmed": true,
+          "status": null,
+          "culprits": [
+            {
+              "selector": ".teaser",
+              "property": "height",
+              "value": "40px",
+              "source": "demo.html",
+              "line": 56,
+              "result": "confirmed"
+            },
+            {
+              "selector": ".teaser",
+              "property": "width",
+              "value": "50%",
+              "source": "demo.html",
+              "line": 56,
+              "result": "confirmed"
+            },
+            {
+              "selector": ".chips > span",
+              "property": "height",
+              "value": "25px",
+              "source": "demo.html",
+              "line": 58,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".chips > span",
+              "property": "flex",
+              "value": "0 0 150px",
+              "source": "demo.html",
+              "line": 58,
+              "result": "not-the-cause"
+            }
+          ],
+          "note": null,
+          "screenshot": "shots/01-clipped-content.png"
+        },
+        {
+          "id": "clipped-content@section:nth-of-type(6) > div.btn#x",
+          "type": "clipped-content",
+          "elements": [
+            "section:nth-of-type(6) > div.btn"
+          ],
+          "ranges": [[320, 796]],
+          "detail": "60.5 px of content hidden at the right",
+          "confirmed": true,
+          "status": null,
+          "culprits": [
+            {
+              "selector": ".btn",
+              "property": "height",
+              "value": "30px",
+              "source": "demo.html",
+              "line": 41,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".btn",
+              "property": "white-space",
+              "value": "nowrap",
+              "source": "demo.html",
+              "line": 41,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".btn",
+              "property": "width",
+              "value": "25%",
+              "source": "demo.html",
+              "line": 41,
+              "result": "confirmed"
+            },
+            {
+              "selector": ".btn .label",
+              "property": "width",
+              "value": "200px",
+              "source": "demo.html",
+              "line": 42,
+              "result": "confirmed"
+            }
+          ],
+          "note": null,
+          "screenshot": "shots/02-clipped-content.png"
+        },
+        {
+          "id": "collision@section.toolbar:nth-of-type(3) > div.logo:nth-of-type(1) | section.toolbar:nth-of-type(3) > div.search:nth-of-type(2)",
+          "type": "collision",
+          "elements": [
+            "section.toolbar:nth-of-type(3) > div.logo:nth-of-type(1)",
+            "section.toolbar:nth-of-type(3) > div.search:nth-of-type(2)"
+          ],
+          "ranges": [[320, 419]],
+          "detail": "overlap of 51 × 40 px",
+          "confirmed": true,
+          "status": null,
+          "culprits": [
+            {
+              "selector": ".logo",
+              "property": "height",
+              "value": "40px",
+              "source": "demo.html",
+              "line": 27,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".logo",
+              "property": "width",
+              "value": "200px",
+              "source": "demo.html",
+              "line": 27,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".search",
+              "property": "height",
+              "value": "40px",
+              "source": "demo.html",
+              "line": 28,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".search",
+              "property": "width",
+              "value": "220px",
+              "source": "demo.html",
+              "line": 28,
+              "result": "not-the-cause"
+            }
+          ],
+          "note": null,
+          "screenshot": "shots/03-collision.png"
+        },
+        {
+          "id": "viewport-protrusion@section:nth-of-type(1) > div.promo",
+          "type": "viewport-protrusion",
+          "elements": [
+            "section:nth-of-type(1) > div.promo"
+          ],
+          "ranges": [[320, 399]],
+          "detail": "right edge at 400 px in a 359 px viewport",
+          "confirmed": true,
+          "status": null,
+          "culprits": [
+            {
+              "selector": ".promo",
+              "property": "height",
+              "value": "40px",
+              "source": "demo.html",
+              "line": 13,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".promo",
+              "property": "min-width",
+              "value": "400px",
+              "source": "demo.html",
+              "line": 13,
+              "result": "confirmed"
+            },
+            {
+              "selector": ".promo",
+              "property": "width",
+              "value": "100%",
+              "source": "demo.html",
+              "line": 13,
+              "result": "not-the-cause"
+            }
+          ],
+          "note": null,
+          "screenshot": "shots/04-viewport-protrusion.png"
+        },
+        {
+          "id": "wrapping@section:nth-of-type(4) > nav.nav > a:nth-of-type(4)",
+          "type": "wrapping",
+          "elements": [
+            "section:nth-of-type(4) > nav.nav > a:nth-of-type(4)"
+          ],
+          "ranges": [[540, 719]],
+          "detail": "rows 3+1",
+          "confirmed": true,
+          "status": null,
+          "culprits": [],
+          "note": null,
+          "screenshot": "shots/05-wrapping.png"
+        },
+        {
+          "id": "element-protrusion@section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) > div.badge-table",
+          "type": "element-protrusion",
+          "elements": [
+            "section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) > div.badge-table"
+          ],
+          "ranges": [[768, 956]],
+          "detail": "out of section.layout:nth-of-type(2) > div.sidebar:nth-of-type(1) by 24.5 px",
+          "confirmed": true,
+          "status": null,
+          "culprits": [
+            {
+              "selector": ".badge-table",
+              "property": "height",
+              "value": "30px",
+              "source": "demo.html",
+              "line": 18,
+              "result": "not-the-cause"
+            },
+            {
+              "selector": ".badge-table",
+              "property": "width",
+              "value": "240px",
+              "source": "demo.html",
+              "line": 18,
+              "result": "confirmed"
+            }
+          ],
+          "note": null,
+          "screenshot": "shots/06-element-protrusion.png"
+        },
+        {
+          "id": "small-range@section.grid:nth-of-type(5)",
+          "type": "small-range",
+          "elements": [
+            "section.grid:nth-of-type(5)"
+          ],
+          "ranges": [[768, 768]],
+          "detail": "rows 2+1, between 1+1+1 and 3",
+          "confirmed": true,
+          "status": null,
+          "culprits": [],
+          "note": "no rule applies at 768: `(max-width: 767px)` ends at 767 and `(min-width: 769px)` starts at 769",
+          "screenshot": "shots/07-small-range.png"
+        }
+      ],
+      "resize_only": []
+    },
+    {
+      "url": "https://shop.example/pricing",
+      "path": null,
+      "breakpoints": [600, 601, 1024, 1025],
+      "widths_checked": 81,
+      "warnings": [
+        "the page has more than 20000 elements; only the first 20000 were checked"
+      ],
+      "error": null,
+      "failures": [],
+      "resize_only": [
+        {
+          "id": "viewport-protrusion@body > div#chat",
+          "type": "viewport-protrusion",
+          "elements": [
+            "body > div#chat"
+          ],
+          "ranges": [[320, 355]],
+          "detail": "right edge at 380 px in a 337 px viewport",
+          "confirmed": false,
+          "status": null,
+          "culprits": [],
+          "note": null,
+          "screenshot": null
+        }
+      ]
+    },
+    {
+      "url": "https://shop.example/missing",
+      "path": null,
+      "breakpoints": [],
+      "widths_checked": 0,
+      "warnings": [],
+      "error": "couldn't load https://shop.example/missing: HTTP 404",
+      "failures": [],
+      "resize_only": []
+    }
+  ]
+}
