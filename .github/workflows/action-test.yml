@@ -1,0 +1,32 @@
+name: action-test
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Serve the fixtures
+        run: |
+          (python3 -m http.server 8080 --bind 127.0.0.1 --directory fixtures >/dev/null 2>&1 &)
+          for _ in $(seq 20); do
+            curl -fsS -o /dev/null http://127.0.0.1:8080/demo.html && exit 0
+            sleep 0.5
+          done
+          exit 1
+      - name: Sweep the demo page with this action
+        id: sweep
+        uses: ./
+        continue-on-error: true
+        with:
+          url: http://127.0.0.1:8080
+          paths: /demo.html
+      - name: Expect the step to fail with verdict failures
+        env:
+          OUTCOME: ${{ steps.sweep.outcome }}
+          VERDICT: ${{ steps.sweep.outputs.verdict }}
+        run: |
+          echo "outcome=$OUTCOME verdict=$VERDICT"
+          test "$OUTCOME" = failure
+          test "$VERDICT" = failures
