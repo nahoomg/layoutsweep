@@ -220,7 +220,7 @@ Screenshots are in this run's `layoutsweep-report` artifact.
 
 <sub>layoutsweep 1.0.0 · Chromium 160 · "No layout failure found" covers the widths checked, not every state of the page.</sub>
 ````
-The example shows three of the demo's seven rows. The line about screenshots appears only when an HTML report is written: it names the artifact when the `LAYOUTSWEEP_ARTIFACT` environment variable is set, as the Action sets it (§4.7), and otherwise says "Screenshots are in the HTML report." The table lists at most 20 failures per page, in the order of §4.4; past that, a line says "…and N more in the full report." A selector longer than 60 characters keeps as many of its last parts as fit in 60 characters after a leading `… > `. In `diff` mode it lists new failures only, and adds a line with the counts of existing and fixed ones.
+The example shows three of the demo's seven rows. The line about screenshots appears only when an HTML report is written: it names the artifact when the `LAYOUTSWEEP_ARTIFACT` environment variable is set, as the Action sets it (§4.7), and otherwise says "Screenshots are in the HTML report." The table lists at most 20 failures per page, in the order of §4.4; past that, a line says "…and N more in the full report." A selector longer than 60 characters keeps as many of its last parts as fit in 60 characters after a leading `… > `. In `diff` mode it lists new failures only, and when there are existing or fixed ones, adds a line with their counts.
 
 ### 4.6 HTML report
 `DIR/index.html` and `DIR/shots/`. One page, with inline CSS and no scripts, fonts, or external images. For each swept page: the URL, the widths checked, and its failures. For each failure: the label, the selectors, a bar from `min` to `max` with its ranges shaded and labelled, the detail, the culprits with their results, and the screenshot. It works when opened from disk.
@@ -260,7 +260,7 @@ jobs:
 ```
 
 ### 4.8 Demo (`layoutsweep demo`)
-`layoutsweep demo [--json]` sweeps `fixtures/demo.html` from the installed package in Chromium with the default options, prints the text report (or JSON), writes the HTML report to a new temp directory, and prints that directory's path. It compares the results with §12.2 and AC4.3 (AC9.1). When Chromium isn't installed, it exits 3 with `npx playwright install chromium`.
+`layoutsweep demo [--json]` sweeps `fixtures/demo.html` from the installed package in Chromium with the default options, prints the text report (or JSON), writes the HTML report to a new temp directory, and prints the path of its `index.html` (on stderr with `--json`). It compares the results with §12.2 and AC4.3 (AC9.1). When Chromium isn't installed, it exits 3 with `npx playwright install chromium`.
 
 ### 4.9 Exit codes
 | Code | Meaning |

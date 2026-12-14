@@ -152,3 +152,28 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
   - The Action (Phase 7) must set `LAYOUTSWEEP_ARTIFACT=layoutsweep-report` for the PR comment's screenshot line.
 - **Quota:** not limited.
 - **Exact next step:** Phase 6, `diff`, `demo` and the README.
+
+### 2026-12-14 — Phase 6: `diff`, `demo` and the README — session 1
+- **Done:**
+  - `feat(diff): compare base and head failures` (4d99cd7).
+  - `feat(demo): sweep the bundled fixture and check the results` (677f456).
+  - `docs: write the README` (440961d).
+- **Verification:**
+  - `pnpm check` exits 0 on the tree of 677f456 (18 test files, 120 tests), and in a clean worktree of 4d99cd7 (17 files, 113 tests). 440961d changes only the README, its images and a script; lint and the type check pass on it.
+  - `node dist/cli.js demo; echo "exit $?"`: the seven failures of §12.2 with their culprits, `HTML report: /tmp/layoutsweep-demo-…/index.html`, and `exit 0`, in 10.3 s.
+  - The fixture on `python3 -m http.server 8001` and a copy without `min-width: 400px` on 8002, then `node dist/cli.js diff --base http://127.0.0.1:8001 --head http://127.0.0.1:8002 --path /demo.html`: six `existing`, F1 `fixed` (its culprit at `http://127.0.0.1:8001/demo.html:13`), no `new`, `0 new layout failures on 1 page, 6 existing, 1 fixed`, and exit 0. The Markdown report says "no new layout failure found at 111 widths" and "Also in the full report: 6 existing, 1 fixed."
+  - Mutation checks: with ranges that must overlap by more than one width, `AC7.1 any overlapping range makes a failure existing` fails; with `--fail-on new` counting existing failures, both AC7.2 tests fail. The originals were restored and compared with `cmp`.
+- **Decisions and why:**
+  - `diff` runs one sweep over every base path and then every head path, in one browser with `--concurrency`, and pairs the pages afterwards, so both sites get the same options and the same browser build. A pair where either page failed to load has that error and no failures (exit 3); the base page's warnings are kept with a `base: ` prefix.
+  - Failures match by ID (type, selectors and, for clipped content, the axis) and an overlap of any of their ranges; ranges that share one width overlap. A `fixed` failure keeps its base culprits and screenshot, so the report shows the declaration and the picture of what went away. `counts.failures` counts the head's failures only.
+  - In `diff`, the text report adds a status column and the HTML report a badge per failure. A page whose failures are all `fixed` says "no layout failure found at N widths"; in the Markdown report, a page with existing failures but no new ones says "no new layout failure found at N widths" instead, so the comment never implies the page is clean.
+  - `--path` gets a leading `/` when it lacks one, and the site's own path is kept (`--base https://x.example/app` and `--path /pricing` sweep `https://x.example/app/pricing`). `check` rejects `--base`, `--head` and `--path`; `diff` rejects URLs and `--urls-file`.
+  - The demo's check (`src/demo.ts`) compares the seven failures and ranges of §12.2, the absence of resize-only failures, AC4.3's three declarations and AC4.4's note, and prints one line per difference after "the demo didn't reproduce; please open an issue". Other confirmed culprits may appear, as §12.2 allows.
+  - The README's screenshots come from `scripts/readme-images.mjs`, which runs `sweepPage` on the fixture at device scale factor 2. Its quick start installs the package before running `npx playwright install chromium`, because outside a project npx can fetch a Playwright whose browser build layoutsweep doesn't use; the README also shows `npx playwright@<version> install chromium` with the version that `layoutsweep version` prints.
+- **Deviations from the spec:** two clarifications, now in SPEC: the demo prints the path of `index.html` in its temporary directory, the file to open, rather than the directory (§4.8); and the Markdown line counting existing and fixed failures appears only when there is at least one (§4.5).
+- **Open issues:**
+  - Human step: write `campaign/pages.txt` with the 50 pages of SPEC §9.3.
+  - The README says the package is pre-release, with build-from-source steps. Remove that note when v1.0.0 is on npm, and replace the GIF placeholder in Phase 8.
+  - `diff` sends the same `--cookie` and `--header` values to both sites. Sites that need different credentials can't be compared yet.
+- **Quota:** not limited.
+- **Exact next step:** Phase 7, the GitHub Action and the release workflow.

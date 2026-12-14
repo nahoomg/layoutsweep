@@ -242,9 +242,9 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F7, F9, §4.1, §4.8, §6.10, §9.3.
 
 **Tasks**
-- [ ] `src/diff.ts` and `cli diff` (§6.10).
-- [ ] `src/demo.ts` and `cli demo` (§4.8).
-- [ ] README: the pitch; a 30-second demo (GIF placeholder until Phase 8); install, including the browser; quick start; CI usage with the workflow of §4.7; the library in a Playwright test; the six failure types, each with a fixture screenshot; what "no layout failure found" means and doesn't; that the 320 px end of the sweep is WCAG 2.2's Reflow width (success criterion 1.4.10); and the privacy note about screenshots of logged-in pages.
+- [x] `src/diff.ts` and `cli diff` (§6.10).
+- [x] `src/demo.ts` and `cli demo` (§4.8).
+- [x] README: the pitch; a 30-second demo (GIF placeholder until Phase 8); install, including the browser; quick start; CI usage with the workflow of §4.7; the library in a Playwright test; the six failure types, each with a fixture screenshot; what "no layout failure found" means and doesn't; that the 320 px end of the sweep is WCAG 2.2's Reflow width (success criterion 1.4.10); and the privacy note about screenshots of logged-in pages.
 - [ ] Human step: write `campaign/pages.txt` with the 50 pages of SPEC §9.3.
 
 **Acceptance criteria:** AC7.1, AC7.2, AC9.1, AC9.2.
