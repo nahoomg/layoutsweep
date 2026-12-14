@@ -13,6 +13,7 @@ import {
   toUrl,
 } from '../src/browser.js';
 import { EnvironmentError, UsageError } from '../src/errors.js';
+import { collectAt, Sampler } from '../src/sweep.js';
 import { serve, type TestServer } from './support/server.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -87,6 +88,12 @@ describe('chromium loading', () => {
       '/hang': () => {
         // Never answers, so the load times out.
       },
+      '/frames': `<!doctype html><body style="margin:0"><div id="box" style="height:10px;width:10px"></div>
+        <script>
+          addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(() => {
+            document.getElementById('box').style.width = innerWidth / 2 + 'px';
+          })));
+        </script></body>`,
     });
   });
   afterAll(async () => {
@@ -165,5 +172,27 @@ describe('chromium loading', () => {
     expect(
       cookiesFor(['https://a.test/x', 'https://a.test/y', 'file:///tmp/p.html'], { k: 'v' }),
     ).toEqual([{ name: 'k', value: 'v', url: 'https://a.test/' }]);
+  });
+
+  test('AC1.5 waits two frames and collects each width once', async () => {
+    const context = await newContext(browser, size);
+    try {
+      const page = await openPage(context, `${server.origin}/frames`, size, fast);
+      // The page changes the layout two frames after each resize; the collector must see it.
+      const at600 = await collectAt(page, 600, 900, { ignore: [], limit: 100 });
+      expect(at600.vw).toBe(600);
+      expect(at600.els.find((e) => e.sel === 'div#box')?.w).toBe(300);
+
+      const sampler = new Sampler(page, 900, { ignore: [], limit: 100 });
+      const first = await sampler.at(700);
+      expect(first.els.find((e) => e.sel === 'div#box')?.w).toBe(350);
+      expect(await sampler.at(700)).toBe(first);
+      expect(sampler.renders).toBe(1);
+      await sampler.at(800);
+      await sampler.at(700);
+      expect(sampler.renders).toBe(2);
+    } finally {
+      await context.close();
+    }
   });
 });
