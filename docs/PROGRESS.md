@@ -118,3 +118,37 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
   - If the human wants a culprit on that line, giving `.logo` and `.search` some text would do it. But the fixture's line numbers are part of AC4.3, so the text must go in the body, not the styles.
 - **Quota:** not limited.
 - **Exact next step:** Phase 5, the reports, exit codes and the library API.
+
+### 2026-12-14 — Phase 5: reports, exit codes and the library API — session 1
+- **Done:**
+  - `feat(report): render text and JSON reports` (5843106).
+  - `feat(report): render HTML and Markdown reports` (11b7a48).
+  - `feat(cli): add output options, the fail-on policy and exit codes` (5f1eda6).
+  - `feat: export sweepUrl and sweepPage` (75054ca).
+  - `test: drop an unused import from the sweep tests` (487f89a).
+  - `docs: record redaction, sweepUrl errors and the screenshot line` (8f496f3, ADR 0006).
+  - Tests for AC6.1–AC6.7, the redaction test, and SPEC §12.4 steps 1–5.
+- **Verification:**
+  - `pnpm check` in a clean worktree exits 0 on 5843106 (79 tests), 11b7a48 (87), 5f1eda6 (97) and 75054ca (102).
+  - `node dist/cli.js check fixtures/demo.html --write html=DIR --write markdown=FILE` exits 1 in about 10 s; `ls DIR/shots | wc -l` gives 7, and the Markdown's first line is `<!-- layoutsweep-report -->`. The HTML report was opened in Chromium and read as intended.
+  - Mutation checks:
+    - With scrubbing turned off, the redaction test fails.
+    - Without the viewport restore in `sweepPage`, AC6.7 fails.
+    - Adding an external image to the HTML report is caught by AC6.3's request check, which a test also runs.
+- **Decisions and why:**
+  - Every format renders from one JSON report object (`Report` in `src/types.ts`). The text report changed only in being built from it, and in colour for a terminal.
+  - The JSON keeps lists of numbers on one line (`"ranges": [[320, 399]]`), as in §4.4's example. Golden files in `test/golden/` are skipped by Biome, so its JSON formatter doesn't rewrite them.
+  - Colour follows no-color.org: an empty `NO_COLOR` doesn't turn it off.
+  - Markdown: a failure without a confirmed culprit or note shows `—`. Resize-only failures and warnings get one line each under the table. Page text outside code spans has `<` and `&` escaped, and pipes in cells are escaped.
+  - The screenshot line names the Action's artifact only when `LAYOUTSWEEP_ARTIFACT` is set (SPEC §4.5, §4.7). Without it, a run that writes the HTML report says "Screenshots are in the HTML report.", so a local or hand-made workflow isn't sent to an artifact that doesn't exist.
+  - The HTML report escapes all page text, uses no `id` attributes (failure IDs contain spaces), and loads screenshots eagerly, so every image is fetched while the page is open. It follows the system's dark mode.
+  - ADR 0006: cookie and header values of at least 4 characters, `Bearer`-style credentials and their URL-encoded forms are scrubbed from page text before rendering, and from every printed or written text. `-v` names the cookies and headers with `[redacted]` values.
+  - `sweepUrl` throws `EnvironmentError` when the page doesn't load, instead of returning a page with `error` set, so a test can't pass on a page that never loaded (SPEC §4.2).
+  - `sweepPage` takes its default height from the page's viewport, attaches its CDP session after load (Chromium sends every sheet's header on `CSS.enable`), and restores the viewport in a `finally`. On the demo fixture it finds the same seven failures and the same culprits in about 6 s.
+  - A `--write` output that can't be written exits 3 with the path and the reason (SPEC §4.9). Files are written after the report is printed, and their directories are created.
+- **Deviations from the spec:** the four clarifications above, now in SPEC §4.2, §4.5, §4.7, §4.9 and §7 (ADR 0006).
+- **Open issues:**
+  - `--write html=DIR` doesn't delete screenshots left in `DIR/shots/` by an earlier run with more failures. The new `index.html` doesn't link them. layoutsweep doesn't delete files it didn't write in this run.
+  - The Action (Phase 7) must set `LAYOUTSWEEP_ARTIFACT=layoutsweep-report` for the PR comment's screenshot line.
+- **Quota:** not limited.
+- **Exact next step:** Phase 6, `diff`, `demo` and the README.

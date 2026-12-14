@@ -208,10 +208,10 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F6, §4.1–§4.6, §4.9, §7.
 
 **Tasks**
-- [ ] `src/report/text.ts`, `json.ts`, `html.ts` and `markdown.ts`.
-- [ ] `cli`: `--json`, `--write`, `--fail-on`, the exit codes of §4.9, and redaction of cookie and header values in every output and log.
-- [ ] `src/index.ts`: `sweepUrl` and `sweepPage` (AC6.7).
-- [ ] `test/e2e.test.ts` steps 3 and 5.
+- [x] `src/report/text.ts`, `json.ts`, `html.ts` and `markdown.ts`.
+- [x] `cli`: `--json`, `--write`, `--fail-on`, the exit codes of §4.9, and redaction of cookie and header values in every output and log.
+- [x] `src/index.ts`: `sweepUrl` and `sweepPage` (AC6.7).
+- [x] `test/e2e.test.ts` steps 3 and 5.
 
 **Acceptance criteria:** AC6.1–AC6.7.
 
