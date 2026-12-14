@@ -187,6 +187,21 @@ export function sampleReport(): Report {
   return toReport(sampleRun(), SAMPLE_OPTIONS, '1.0.0');
 }
 
+/** Words no report may contain, in any format (AC6.6). */
+export const FORBIDDEN_WORDS = [
+  'pixel-perfect',
+  'fully responsive',
+  'no layout bugs',
+  'verified',
+  'guaranteed',
+];
+
+/** The forbidden words a report contains, ignoring case. */
+export function forbiddenWordsIn(text: string): string[] {
+  const lower = text.toLowerCase();
+  return FORBIDDEN_WORDS.filter((word) => lower.includes(word));
+}
+
 /** Removes ANSI colour codes. */
 export function stripAnsi(text: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: the escape character is the point

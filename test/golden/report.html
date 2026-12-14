@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>layoutsweep: 7 layout failures on 3 pages, 1 resize-only, 1 page not loaded</title>
+<style>
+:root { color-scheme: light dark; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0;
+  --bg: #fff; --card: #f6f8fa; --bad: #cf222e; --warn: #9a6700; --ok: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f0f6fc; --muted: #9198a1; --line: #3d444d;
+  --bg: #0d1117; --card: #151b23; --bad: #ff7b72; --warn: #d29922; --ok: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+h2 { font-size: 1.25rem; margin: 2.5rem 0 0.25rem; overflow-wrap: anywhere; }
+h3 { font-size: 1rem; margin: 0 0 0.5rem; }
+p { margin: 0.25rem 0; }
+code { font: 0.875em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere; }
+.muted { color: var(--muted); font-weight: normal; }
+.failure { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  padding: 1rem; margin: 1rem 0; }
+.bar { position: relative; height: 1rem; margin: 1.75rem 0 0.25rem; background: var(--line);
+  border-radius: 4px; }
+.bar span { position: absolute; top: 0; bottom: 0; min-width: 3px; background: var(--bad);
+  border-radius: 2px; }
+.bar b { position: absolute; bottom: 100%; left: 0; padding-bottom: 2px; font-size: 0.75rem;
+  white-space: nowrap; color: var(--bad); }
+.bar .end b { left: auto; right: 0; }
+.scale { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted);
+  margin-bottom: 0.75rem; }
+table { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
+th, td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--line);
+  vertical-align: top; }
+.confirmed { color: var(--bad); font-weight: 600; }
+.inconclusive { color: var(--warn); }
+.ok { color: var(--ok); }
+.error { color: var(--bad); }
+.warnings { color: var(--warn); padding-left: 1.25rem; }
+img { display: block; max-width: 100%; height: auto; margin-top: 0.75rem;
+  border: 1px solid var(--line); }
+footer { margin-top: 3rem; font-size: 0.8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>layoutsweep: 7 layout failures on 3 pages, 1 resize-only, 1 page not loaded</h1>
+<p class="muted">chromium 160.0.8195.19 · widths 320–1440 px, sampled every 16 px · viewport height 900 px · 10.7 s</p>
+<section class="page">
+<h2>demo.html</h2>
+<p class="muted"><code>file:///work/fixtures/demo.html</code> · 116 widths checked, 320–1440 px · breakpoints 768, 769</p>
+<article class="failure">
+<h3>Clipped (bottom) <span class="muted">320–599</span></h3>
+<p class="element"><code>section:nth-of-type(11) &gt; div.teaser</code></p>
+<div class="bar" title="320–599 px, of 320–1440 px"><span style="left: 0%; width: 24.98%"><b>320–599</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>10 px of content hidden at the bottom</p>
+<table><thead><tr><th>Culprit</th><th>Source</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>.teaser { height: 40px }</code></td><td>demo.html:56</td><td class="confirmed">confirmed</td></tr>
+<tr><td><code>.teaser { width: 50% }</code></td><td>demo.html:56</td><td class="confirmed">confirmed</td></tr>
+<tr><td><code>.chips &gt; span { height: 25px }</code></td><td>demo.html:58</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.chips &gt; span { flex: 0 0 150px }</code></td><td>demo.html:58</td><td class="not-the-cause">not-the-cause</td></tr>
+</tbody></table>
+<img src="shots/01-clipped-content.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+<article class="failure">
+<h3>Clipped (right) <span class="muted">320–796</span></h3>
+<p class="element"><code>section:nth-of-type(6) &gt; div.btn</code></p>
+<div class="bar" title="320–796 px, of 320–1440 px"><span style="left: 0%; width: 42.55%"><b>320–796</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>60.5 px of content hidden at the right</p>
+<table><thead><tr><th>Culprit</th><th>Source</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>.btn { height: 30px }</code></td><td>demo.html:41</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.btn { white-space: nowrap }</code></td><td>demo.html:41</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.btn { width: 25% }</code></td><td>demo.html:41</td><td class="confirmed">confirmed</td></tr>
+<tr><td><code>.btn .label { width: 200px }</code></td><td>demo.html:42</td><td class="confirmed">confirmed</td></tr>
+</tbody></table>
+<img src="shots/02-clipped-content.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+<article class="failure">
+<h3>Overlap <span class="muted">320–419</span></h3>
+<p class="element"><code>section.toolbar:nth-of-type(3) &gt; div.logo:nth-of-type(1)</code></p>
+<p class="element"><code>section.toolbar:nth-of-type(3) &gt; div.search:nth-of-type(2)</code></p>
+<div class="bar" title="320–419 px, of 320–1440 px"><span style="left: 0%; width: 8.92%"><b>320–419</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>overlap of 51 × 40 px</p>
+<table><thead><tr><th>Culprit</th><th>Source</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>.logo { height: 40px }</code></td><td>demo.html:27</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.logo { width: 200px }</code></td><td>demo.html:27</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.search { height: 40px }</code></td><td>demo.html:28</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.search { width: 220px }</code></td><td>demo.html:28</td><td class="not-the-cause">not-the-cause</td></tr>
+</tbody></table>
+<img src="shots/03-collision.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+<article class="failure">
+<h3>Sideways scroll <span class="muted">320–399</span></h3>
+<p class="element"><code>section:nth-of-type(1) &gt; div.promo</code></p>
+<div class="bar" title="320–399 px, of 320–1440 px"><span style="left: 0%; width: 7.14%"><b>320–399</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>right edge at 400 px in a 359 px viewport</p>
+<table><thead><tr><th>Culprit</th><th>Source</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>.promo { height: 40px }</code></td><td>demo.html:13</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.promo { min-width: 400px }</code></td><td>demo.html:13</td><td class="confirmed">confirmed</td></tr>
+<tr><td><code>.promo { width: 100% }</code></td><td>demo.html:13</td><td class="not-the-cause">not-the-cause</td></tr>
+</tbody></table>
+<img src="shots/04-viewport-protrusion.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+<article class="failure">
+<h3>Wraps alone <span class="muted">540–719</span></h3>
+<p class="element"><code>section:nth-of-type(4) &gt; nav.nav &gt; a:nth-of-type(4)</code></p>
+<div class="bar" title="540–719 px, of 320–1440 px"><span style="left: 19.63%; width: 16.06%"><b>540–719</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>rows 3+1</p>
+<img src="shots/05-wrapping.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+<article class="failure">
+<h3>Sticks out of its parent <span class="muted">768–956</span></h3>
+<p class="element"><code>section.layout:nth-of-type(2) &gt; div.sidebar:nth-of-type(1) &gt; div.badge-table</code></p>
+<div class="bar" title="768–956 px, of 320–1440 px"><span style="left: 39.96%; width: 16.86%"><b>768–956</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>out of section.layout:nth-of-type(2) &gt; div.sidebar:nth-of-type(1) by 24.5 px</p>
+<table><thead><tr><th>Culprit</th><th>Source</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>.badge-table { height: 30px }</code></td><td>demo.html:18</td><td class="not-the-cause">not-the-cause</td></tr>
+<tr><td><code>.badge-table { width: 240px }</code></td><td>demo.html:18</td><td class="confirmed">confirmed</td></tr>
+</tbody></table>
+<img src="shots/06-element-protrusion.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red, and its parent in blue">
+</article>
+<article class="failure">
+<h3>Layout for 1 px <span class="muted">768</span></h3>
+<p class="element"><code>section.grid:nth-of-type(5)</code></p>
+<div class="bar" title="768 px, of 320–1440 px"><span style="left: 39.96%; width: 0.09%"><b>768</b></span></div>
+<div class="scale"><span>320 px</span><span>1440 px</span></div>
+<p>rows 2+1, between 1+1+1 and 3</p>
+<p class="note">no rule applies at 768: <code>(max-width: 767px)</code> ends at 767 and <code>(min-width: 769px)</code> starts at 769</p>
+<img src="shots/07-small-range.png" alt="Screenshot at the failure&#39;s middle width, with the failing elements outlined in red">
+</article>
+</section>
+<section class="page">
+<h2>https://shop.example/pricing</h2>
+<p class="muted"><code>https://shop.example/pricing</code> · 81 widths checked, 320–1440 px · breakpoints 600, 601, 1024, 1025</p>
+<p class="ok">no layout failure found at 81 widths</p>
+<h3>Resize-only: these didn't reproduce on a fresh load</h3>
+<table><thead><tr><th>Failure</th><th>Element</th><th>Widths</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>Sideways scroll</td><td><code>body &gt; div#chat</code></td><td>320–355</td><td>right edge at 380 px in a 337 px viewport</td></tr>
+</tbody></table>
+<ul class="warnings">
+<li>the page has more than 20000 elements; only the first 20000 were checked</li>
+</ul>
+</section>
+<section class="page">
+<h2>https://shop.example/missing</h2>
+<p class="muted"><code>https://shop.example/missing</code></p>
+<p class="error">couldn&#39;t load https://shop.example/missing: HTTP 404</p>
+</section>
+<footer>layoutsweep 1.0.0 · &quot;No layout failure found&quot; covers the widths checked, not every state of the page.</footer>
+</main>
+</body>
+</html>
