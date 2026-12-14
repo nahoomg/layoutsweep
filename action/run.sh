@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The steps of action.yml (SPEC §4.7), in a script so tests can run them.
 #
+#   run.sh guard   refuses pull_request_target with exit code 2 (AC10.3).
 #   run.sh build   installs and builds layoutsweep in the action's own directory, with the pnpm
 #                  version its package.json names, and installs Chromium with its system
 #                  dependencies.
@@ -15,6 +16,15 @@ set -uo pipefail
 
 ACTION_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ARTIFACT=layoutsweep-report
+
+# pull_request_target runs with a token that can write to the repository and with the
+# repository's secrets, while a layoutsweep job builds and serves the pull request's code.
+guard() {
+  if [ "${GITHUB_EVENT_NAME:-}" = pull_request_target ]; then
+    echo "::error title=layoutsweep refuses pull_request_target::pull_request_target gives the job a token that can write to the repository, and a layoutsweep job runs the pull request's code. Run it on pull_request instead."
+    exit 2
+  fi
+}
 
 # Runs the pnpm that the action's package.json names, through npx, so the calling repository's
 # own setup (its packageManager field, a pnpm on PATH) doesn't matter.
@@ -126,10 +136,11 @@ sweep() {
 }
 
 case "${1:-}" in
+  guard) guard ;;
   build) build ;;
   sweep) sweep ;;
   *)
-    echo "usage: run.sh build|sweep" >&2
+    echo "usage: run.sh guard|build|sweep" >&2
     exit 2
     ;;
 esac

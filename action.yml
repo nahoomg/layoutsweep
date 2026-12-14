@@ -24,6 +24,14 @@ inputs:
     description: More layoutsweep options, such as `--ignore "#chat" --min 360`.
     required: false
     default: ''
+  comment:
+    description: On pull_request events, keep one comment with the report on the pull request up to date.
+    required: false
+    default: 'false'
+  github-token:
+    description: The token for the comment. It needs `pull-requests: write`.
+    required: false
+    default: ${{ github.token }}
 outputs:
   verdict:
     description: "`failures`, `no-failures`, `new-failures`, `no-new-failures`, or `error` when no report was written."
@@ -31,6 +39,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Refuse pull_request_target
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/action/run.sh" guard
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
       with:
         node-version: "26"
@@ -52,6 +63,14 @@ runs:
       with:
         name: layoutsweep-report
         path: ${{ runner.temp }}/layoutsweep-report
+    - name: Comment on the pull request
+      if: inputs.comment == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/action/comment.sh"
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPORT: ${{ runner.temp }}/layoutsweep.md
     - name: Exit with layoutsweep's exit code
       shell: bash
       run: exit "${CODE:-4}"
