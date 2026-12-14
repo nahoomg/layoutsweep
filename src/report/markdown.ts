@@ -4,6 +4,7 @@ import {
   confirmedCulprits,
   declaration,
   formatRanges,
+  isDiff,
   label,
   noFailure,
   pageName,
@@ -75,13 +76,25 @@ function pageLines(page: PageResult, report: Report): string[] {
   if (page.error !== null) return [`${name}: ${plain(page.error)}`];
   const { min, max } = report.options;
   const lines = [`${name} (${page.widths_checked} widths checked, ${min}–${max} px)`, ''];
-  if (page.failures.length === 0) {
-    lines.push(noFailure(page.widths_checked));
+  // In `diff` mode the table lists only new failures, and a line counts the others (SPEC §4.5).
+  const diff = isDiff(report);
+  const listed = diff ? page.failures.filter((f) => f.status === 'new') : page.failures;
+  const existing = page.failures.filter((f) => f.status === 'existing').length;
+  if (listed.length === 0) {
+    lines.push(
+      existing > 0
+        ? `no new layout failure found at ${page.widths_checked} widths`
+        : noFailure(page.widths_checked),
+    );
   } else {
     lines.push('| Failure | Element | Widths | Culprit |', '|---|---|---|---|');
-    for (const failure of page.failures.slice(0, MAX_ROWS)) lines.push(row(failure));
-    const more = page.failures.length - MAX_ROWS;
+    for (const failure of listed.slice(0, MAX_ROWS)) lines.push(row(failure));
+    const more = listed.length - MAX_ROWS;
     if (more > 0) lines.push('', `…and ${more} more in the full report.`);
+  }
+  const fixed = page.failures.filter((f) => f.status === 'fixed').length;
+  if (diff && existing + fixed > 0) {
+    lines.push('', `Also in the full report: ${existing} existing, ${fixed} fixed.`);
   }
   const resizeOnly = page.resize_only.length;
   if (resizeOnly === 1) {

@@ -35,6 +35,12 @@ table { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
 th, td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--line);
   vertical-align: top; }
 .confirmed { color: var(--bad); font-weight: 600; }
+.status { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; padding: 0 0.4em;
+  border: 1px solid currentColor; border-radius: 4px; color: var(--bad); }
+.existing .status { color: var(--warn); }
+.fixed .status { color: var(--ok); }
+.fixed .bar span { background: var(--ok); }
+.fixed .bar b { color: var(--ok); }
 .inconclusive { color: var(--warn); }
 .ok { color: var(--ok); }
 .error { color: var(--bad); }

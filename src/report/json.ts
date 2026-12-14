@@ -1,5 +1,5 @@
 import type { RunResult } from '../sweep.js';
-import type { Report } from '../types.js';
+import type { Report, Verdict } from '../types.js';
 
 /** The sweep options a report records (SPEC §4.4). */
 export interface ReportOptions {
@@ -9,19 +9,33 @@ export interface ReportOptions {
   height: number;
 }
 
+/** `failures` or `no-failures` for `check`; `new-failures` or `no-new-failures` for `diff`. */
+function verdictOf(mode: 'check' | 'diff', failures: number, fresh: number): Verdict {
+  if (mode === 'diff') return fresh > 0 ? 'new-failures' : 'no-new-failures';
+  return failures > 0 ? 'failures' : 'no-failures';
+}
+
 /**
- * The JSON report of a `check` run (SPEC §4.4): the run's pages in command-line order, with the
- * counts and the verdict. Every other format is rendered from it.
+ * The JSON report of a run (SPEC §4.4): its pages in command-line order, with the counts and the
+ * verdict. In `diff` mode the failures counted are the head's, new and existing, and the verdict
+ * says whether any is new. Every other format is rendered from it.
  */
-export function toReport(run: RunResult, options: ReportOptions, version: string): Report {
-  const failures = run.pages.reduce((n, p) => n + p.failures.length, 0);
+export function toReport(
+  run: RunResult,
+  options: ReportOptions,
+  version: string,
+  mode: 'check' | 'diff' = 'check',
+): Report {
+  const present = run.pages.flatMap((p) => p.failures.filter((f) => f.status !== 'fixed'));
+  const failures = present.length;
+  const fresh = present.filter((f) => f.status === 'new').length;
   return {
     schema: 1,
     tool: { name: 'layoutsweep', version },
     browser: run.browser,
     options: { min: options.min, max: options.max, step: options.step, height: options.height },
     seconds: run.seconds,
-    verdict: failures > 0 ? 'failures' : 'no-failures',
+    verdict: verdictOf(mode, failures, fresh),
     counts: {
       pages: run.pages.length,
       failures,

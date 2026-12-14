@@ -578,13 +578,21 @@ export function numberShots(pages: readonly PageResult[], shots: Map<Failure, Bu
   return out;
 }
 
-/** Launches the browser once and sweeps every URL, `concurrency` pages at a time (SPEC §5). */
-export async function runSweep(urls: readonly string[], options: RunOptions): Promise<RunResult> {
+/**
+ * Launches the browser once and sweeps every URL, `concurrency` pages at a time (SPEC §5).
+ * `arrange` turns the swept pages, in URL order, into the report's pages before the screenshots
+ * are numbered; `diff` pairs base and head pages with it.
+ */
+export async function runSweep(
+  urls: readonly string[],
+  options: RunOptions,
+  arrange: (pages: PageResult[]) => PageResult[] = (pages) => pages,
+): Promise<RunResult> {
   const started = performance.now();
   const browser = await launchBrowser(options.browser, options.channel);
   try {
     const shots = options.screenshots === true ? new Map<Failure, Buffer>() : undefined;
-    const pages = await sweepTargets(browser, urls, options, shots);
+    const pages = arrange(await sweepTargets(browser, urls, options, shots));
     return {
       browser: { name: options.browser, version: browser.version() },
       pages,

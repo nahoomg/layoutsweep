@@ -25,20 +25,28 @@ function explanation(failure: Failure): string {
   return parts.map((p) => ` · ${p}`).join('');
 }
 
-/** One line per failure: ranges, label and elements in aligned columns, then the detail. */
-function failureLines(
-  failures: readonly Failure[],
-  paint: Paint,
-  style: 'red' | 'yellow',
-): string[] {
+/** A label's colour: red for a failure, green for a fixed one, yellow for the rest. */
+function styleOf(failure: Failure): 'red' | 'green' | 'yellow' {
+  if (!failure.confirmed || failure.status === 'existing') return 'yellow';
+  return failure.status === 'fixed' ? 'green' : 'red';
+}
+
+/**
+ * One line per failure: ranges, `diff` status, label and elements in aligned columns, then the
+ * detail and the confirmed culprits.
+ */
+function failureLines(failures: readonly Failure[], paint: Paint): string[] {
   const ranges = failures.map((f) => formatRanges(f.ranges));
   const labels = failures.map(label);
   const rangeWidth = Math.max(0, ...ranges.map((r) => r.length));
   const labelWidth = Math.max(0, ...labels.map((l) => l.length));
+  const statusWidth = Math.max(0, ...failures.map((f) => (f.status ?? '').length));
   return failures.map((f, i) => {
     const name = labels[i] ?? '';
+    const status = statusWidth === 0 ? '' : `${(f.status ?? '').padEnd(statusWidth)}  `;
     return (
-      `  ${(ranges[i] ?? '').padEnd(rangeWidth)}  ${paint(style, name)}${' '.repeat(labelWidth - name.length)}  ` +
+      `  ${(ranges[i] ?? '').padEnd(rangeWidth)}  ${status}` +
+      `${paint(styleOf(f), name)}${' '.repeat(labelWidth - name.length)}  ` +
       `${f.elements.join(' | ')}: ${f.detail}${explanation(f)}`
     );
   });
@@ -51,14 +59,14 @@ function pageLines(page: PageResult, report: Report, paint: Paint): string[] {
   const lines = [
     `${paint('bold', page.url)} (${page.widths_checked} widths checked, ${min}–${max} px)`,
   ];
-  if (page.failures.length === 0) {
+  // In `diff` mode, fixed failures come from the base site: the page itself has none of them.
+  if (page.failures.every((f) => f.status === 'fixed')) {
     lines.push(`  ${paint('green', noFailure(page.widths_checked))}`);
-  } else {
-    lines.push(...failureLines(page.failures, paint, 'red'));
   }
+  lines.push(...failureLines(page.failures, paint));
   if (page.resize_only.length > 0) {
     lines.push(`  ${paint('yellow', "resize-only (didn't reproduce on a fresh load):")}`);
-    lines.push(...failureLines(page.resize_only, paint, 'yellow').map((l) => `  ${l}`));
+    lines.push(...failureLines(page.resize_only, paint).map((l) => `  ${l}`));
   }
   for (const warning of page.warnings) lines.push(`  ${paint('yellow', 'warning:')} ${warning}`);
   return lines;

@@ -61,8 +61,9 @@ function screenshot(failure: Failure): string {
 
 function failureCard(failure: Failure, report: Report): string {
   const parts = [
-    '<article class="failure">',
-    `<h3>${esc(label(failure))} <span class="muted">${formatRanges(failure.ranges)}</span></h3>`,
+    `<article class="failure${failure.status === null ? '' : ` ${failure.status}`}">`,
+    `<h3>${failure.status === null ? '' : `<span class="status">${failure.status}</span> `}` +
+      `${esc(label(failure))} <span class="muted">${formatRanges(failure.ranges)}</span></h3>`,
     ...failure.elements.map((sel) => `<p class="element"><code>${esc(sel)}</code></p>`),
     bar(failure.ranges, report.options.min, report.options.max),
     `<p>${esc(failure.detail)}</p>`,
@@ -101,7 +102,8 @@ function pageSection(page: PageResult, report: Report): string {
     `<p class="muted"><code>${esc(page.url)}</code> · ${page.widths_checked} widths checked, ` +
       `${min}–${max} px · ${breakpoints}</p>`,
   );
-  if (page.failures.length === 0) {
+  // In `diff` mode, fixed failures come from the base site: the page itself has none of them.
+  if (page.failures.every((f) => f.status === 'fixed')) {
     parts.push(`<p class="ok">${noFailure(page.widths_checked)}</p>`);
   }
   for (const failure of page.failures) parts.push(failureCard(failure, report));
@@ -144,6 +146,12 @@ table { border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }
 th, td { text-align: left; padding: 0.25rem 1rem 0.25rem 0; border-bottom: 1px solid var(--line);
   vertical-align: top; }
 .confirmed { color: var(--bad); font-weight: 600; }
+.status { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; padding: 0 0.4em;
+  border: 1px solid currentColor; border-radius: 4px; color: var(--bad); }
+.existing .status { color: var(--warn); }
+.fixed .status { color: var(--ok); }
+.fixed .bar span { background: var(--ok); }
+.fixed .bar b { color: var(--ok); }
 .inconclusive { color: var(--warn); }
 .ok { color: var(--ok); }
 .error { color: var(--bad); }

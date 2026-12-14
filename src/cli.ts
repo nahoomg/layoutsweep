@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { toUrl } from './browser.js';
+import { diffPages, joinPath } from './diff.js';
 import { EnvironmentError, LayoutsweepError, UsageError } from './errors.js';
 import { renderHtml } from './report/html.js';
 import { renderJson, toReport } from './report/json.js';
@@ -12,7 +13,7 @@ import { renderMarkdown } from './report/markdown.js';
 import { REDACTED, redactPages, scrubber, secretsOf } from './report/redact.js';
 import { renderText } from './report/text.js';
 import { DEFAULTS, type RunOptions, runSweep, type Shot } from './sweep.js';
-import type { BrowserName, PageResult, Report } from './types.js';
+import type { BrowserName, Failure, PageResult, Report } from './types.js';
 
 const require = createRequire(import.meta.url);
 const ownVersion = (require('../package.json') as { version: string }).version;
@@ -58,7 +59,8 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
   try {
     switch (command) {
       case 'check':
-        return await runCheck(rest, io);
+      case 'diff':
+        return await runCommand(command, rest, io);
       case 'version':
         return runVersion(rest, io);
       case 'help':
@@ -100,8 +102,16 @@ const RUN_OPTIONS = {
   verbose: { type: 'boolean', short: 'v' },
 } as const;
 
-/** The policy that decides exit code 1 (SPEC §4.9). */
-export type FailOn = 'failure' | 'never';
+/** The options of `diff`: those of `check`, the two sites and the paths (SPEC §4.1). */
+const DIFF_OPTIONS = {
+  ...RUN_OPTIONS,
+  base: { type: 'string' },
+  head: { type: 'string' },
+  path: { type: 'string', multiple: true },
+} as const;
+
+/** The policy that decides exit code 1 (SPEC §4.9). `new` is for `diff` only. */
+export type FailOn = 'failure' | 'new' | 'never';
 
 /** A `--write` output (SPEC §4.1). */
 interface Output {
@@ -109,9 +119,13 @@ interface Output {
   path: string;
 }
 
-/** A parsed `check` command. */
-interface CheckCommand {
+/** A parsed `check` or `diff` command. */
+interface RunCommand {
+  mode: 'check' | 'diff';
+  /** The URLs to sweep. For `diff`: each path on the base site, then each on the head site. */
   urls: string[];
+  /** The paths of a `diff`, or none for `check`. */
+  paths: string[];
   run: RunOptions;
   failOn: FailOn;
   /** Print the JSON report instead of the text report. */
@@ -184,10 +198,56 @@ function urlsFile(path: string | undefined): string[] {
     .filter((line) => line !== '' && !line.startsWith('#'));
 }
 
-function parseCheck(args: readonly string[], io: Io): CheckCommand {
-  let parsed: ReturnType<typeof parseArgs<{ options: typeof RUN_OPTIONS; allowPositionals: true }>>;
+/** A `--path` of `diff`, starting with `/`. */
+function diffPath(value: string): string {
+  const path = value.trim();
+  if (path === '') throw new UsageError('--path needs a path, such as /pricing');
+  return path.startsWith('/') ? path : `/${path}`;
+}
+
+/** The URLs of a command: the targets of `check`, or each path on both sites for `diff`. */
+function targets(
+  mode: 'check' | 'diff',
+  parsed: { values: ParsedValues; positionals: string[] },
+): { urls: string[]; paths: string[] } {
+  const v = parsed.values;
+  if (mode === 'check') {
+    for (const name of ['base', 'head', 'path'] as const) {
+      if (v[name] !== undefined) throw new UsageError(`--${name} works only with diff`);
+    }
+    const urls = [...parsed.positionals, ...urlsFile(v['urls-file'])].map(toUrl);
+    if (urls.length === 0) throw new UsageError('check needs at least one URL');
+    return { urls, paths: [] };
+  }
+  if (parsed.positionals.length > 0 || v['urls-file'] !== undefined) {
+    throw new UsageError('diff sweeps --path on --base and --head, and takes no other URLs');
+  }
+  if (v.base === undefined || v.head === undefined) {
+    throw new UsageError('diff needs --base URL and --head URL');
+  }
+  const base = toUrl(v.base);
+  const head = toUrl(v.head);
+  const paths = (v.path ?? ['/']).map(diffPath);
+  return {
+    urls: [...paths.map((p) => joinPath(base, p)), ...paths.map((p) => joinPath(head, p))],
+    paths,
+  };
+}
+
+/** The option values `parseArgs` returns for `check` and `diff`. */
+type ParsedValues = ReturnType<
+  typeof parseArgs<{ options: typeof DIFF_OPTIONS; allowPositionals: true }>
+>['values'];
+
+/** Colour only for a terminal, never with `--no-color` or a non-empty `NO_COLOR` (SPEC §4.1). */
+function colorFor(io: Io, noColor: boolean): boolean {
+  return io.isTTY && !noColor && (io.env.NO_COLOR ?? '') === '';
+}
+
+function parseRun(mode: 'check' | 'diff', args: readonly string[], io: Io): RunCommand {
+  let parsed: { values: ParsedValues; positionals: string[] };
   try {
-    parsed = parseArgs({ args: [...args], options: RUN_OPTIONS, allowPositionals: true });
+    parsed = parseArgs({ args: [...args], options: DIFF_OPTIONS, allowPositionals: true });
   } catch (error) {
     throw new UsageError(error instanceof Error ? error.message : String(error));
   }
@@ -196,15 +256,15 @@ function parseCheck(args: readonly string[], io: Io): CheckCommand {
   if (browser !== 'chromium' && browser !== 'firefox' && browser !== 'webkit') {
     throw new UsageError(`--browser must be chromium, firefox or webkit, not ${browser}`);
   }
-  const failOn = v['fail-on'] ?? 'failure';
-  if (failOn !== 'failure' && failOn !== 'never') {
-    throw new UsageError(`--fail-on must be failure or never for check, not ${failOn}`);
+  const failOn = v['fail-on'] ?? (mode === 'diff' ? 'new' : 'failure');
+  if (failOn !== 'failure' && failOn !== 'never' && (failOn !== 'new' || mode !== 'diff')) {
+    const allowed = mode === 'diff' ? 'new, failure or never' : 'failure or never';
+    throw new UsageError(`--fail-on must be ${allowed} for ${mode}, not ${failOn}`);
   }
   const min = whole('min', v.min, DEFAULTS.min, 1);
   const max = whole('max', v.max, DEFAULTS.max, 1);
   if (min > max) throw new UsageError(`--min (${min}) must not be more than --max (${max})`);
-  const urls = [...parsed.positionals, ...urlsFile(v['urls-file'])].map(toUrl);
-  if (urls.length === 0) throw new UsageError('check needs at least one URL');
+  const { urls, paths } = targets(mode, parsed);
   const run: RunOptions = {
     min,
     max,
@@ -226,26 +286,30 @@ function parseCheck(args: readonly string[], io: Io): CheckCommand {
   const written = outputs(v.write);
   // The HTML report shows each confirmed failure's screenshot.
   if (written.some((o) => o.kind === 'html')) run.screenshots = true;
-  // Colour only for a terminal, and never with --no-color or a non-empty NO_COLOR (SPEC §4.1).
-  const color = io.isTTY && v['no-color'] !== true && (io.env.NO_COLOR ?? '') === '';
   return {
+    mode,
     urls,
+    paths,
     run,
     failOn,
     json: v.json === true,
     outputs: written,
-    color,
+    color: colorFor(io, v['no-color'] === true),
     verbose: v.verbose === true,
   };
 }
 
 /**
  * The exit code of a run that completed (SPEC §4.9): 3 when a page couldn't be swept, 1 when a
- * page fails the `--fail-on` policy, and otherwise 0.
+ * page fails the `--fail-on` policy, and otherwise 0. `failure` counts every confirmed failure
+ * on the page, and `new` only those that `diff` found new (AC7.2). A `diff` page's fixed
+ * failures come from the base site and never count.
  */
 export function exitCode(pages: readonly PageResult[], failOn: FailOn): number {
   if (pages.some((p) => p.error !== null)) return 3;
-  if (failOn === 'failure' && pages.some((p) => p.failures.some((f) => f.confirmed))) return 1;
+  const fails = (f: Failure): boolean =>
+    f.confirmed && (failOn === 'new' ? f.status === 'new' : f.status !== 'fixed');
+  if (failOn !== 'never' && pages.some((p) => p.failures.some(fails))) return 1;
   return 0;
 }
 
@@ -277,9 +341,20 @@ function writeOutput(path: string, data: string | Buffer): void {
   }
 }
 
+/** Writes the HTML report, `DIR/index.html`, and its screenshots in `DIR/shots/` (SPEC §4.6). */
+function writeHtml(
+  dir: string,
+  report: Report,
+  shots: readonly Shot[],
+  scrub: (text: string) => string,
+): void {
+  writeOutput(join(dir, 'index.html'), scrub(renderHtml(report)));
+  for (const shot of shots) writeOutput(join(dir, shot.path), shot.png);
+}
+
 /** Writes every `--write` output, with every secret scrubbed from its text. */
 function writeOutputs(
-  command: CheckCommand,
+  command: RunCommand,
   report: Report,
   shots: readonly Shot[],
   io: Io,
@@ -299,19 +374,22 @@ function writeOutputs(
     } else if (output.kind === 'markdown') {
       writeOutput(output.path, scrub(renderMarkdown(report, { screenshots })));
     } else {
-      writeOutput(join(output.path, 'index.html'), scrub(renderHtml(report)));
-      for (const shot of shots) writeOutput(join(output.path, shot.path), shot.png);
+      writeHtml(output.path, report, shots, scrub);
     }
   }
 }
 
 /**
- * `layoutsweep check`: sweeps every URL, prints the text or JSON report, writes the `--write`
- * outputs, and returns the exit code (SPEC §4.1, §4.9). Everything it prints or writes after
- * parsing has the cookie and header values scrubbed (SPEC §7).
+ * `layoutsweep check` and `layoutsweep diff`: sweeps the pages, prints the text or JSON report,
+ * writes the `--write` outputs, and returns the exit code (SPEC §4.1, §4.9, §6.10). Everything
+ * it prints or writes after parsing has the cookie and header values scrubbed (SPEC §7).
  */
-async function runCheck(args: readonly string[], io: Io): Promise<number> {
-  const command = parseCheck(args, io);
+async function runCommand(
+  mode: 'check' | 'diff',
+  args: readonly string[],
+  io: Io,
+): Promise<number> {
+  const command = parseRun(mode, args, io);
   const { cookies, headers } = command.run;
   const scrub = scrubber(secretsOf(cookies, headers));
   const safe: Io = {
@@ -325,9 +403,11 @@ async function runCheck(args: readonly string[], io: Io): Promise<number> {
       command.run.log = log;
       for (const line of sentLines(cookies, headers)) log(line);
     }
-    const result = await runSweep(command.urls, command.run);
+    const arrange =
+      mode === 'diff' ? (pages: PageResult[]) => diffPages(command.paths, pages) : undefined;
+    const result = await runSweep(command.urls, command.run, arrange);
     const pages = redactPages(result.pages, scrub);
-    const report = toReport({ ...result, pages }, command.run, ownVersion);
+    const report = toReport({ ...result, pages }, command.run, ownVersion, mode);
     safe.out(command.json ? renderJson(report) : renderText(report, { color: command.color }));
     writeOutputs(command, report, result.shots, io, scrub);
     for (const page of report.pages) {

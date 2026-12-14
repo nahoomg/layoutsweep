@@ -39,10 +39,29 @@ export function noFailure(widths: number): string {
 export const SCOPE =
   '"No layout failure found" covers the widths checked, not every state of the page.';
 
-/** The run in one line: `7 layout failures on 1 page, 2 resize-only, 1 page not loaded`. */
+/** True for a `diff` run's report, whose failures carry a status (SPEC §6.10). */
+export function isDiff(report: Report): boolean {
+  return report.verdict === 'new-failures' || report.verdict === 'no-new-failures';
+}
+
+/** How many of a report's failures have a status. */
+export function countStatus(report: Report, status: 'new' | 'existing' | 'fixed'): number {
+  return report.pages.reduce((n, p) => n + p.failures.filter((f) => f.status === status).length, 0);
+}
+
+/**
+ * The run in one line: `7 layout failures on 1 page, 2 resize-only, 1 page not loaded`, or for
+ * `diff`, `1 new layout failure on 1 page, 6 existing, 1 fixed`.
+ */
 export function summary(report: Report): string {
   const errors = report.pages.filter((p) => p.error !== null).length;
-  let line = `${plural(report.counts.failures, 'layout failure', 'layout failures')} on ${plural(report.counts.pages, 'page', 'pages')}`;
+  const pages = plural(report.counts.pages, 'page', 'pages');
+  let line = `${plural(report.counts.failures, 'layout failure', 'layout failures')} on ${pages}`;
+  if (isDiff(report)) {
+    const fresh = countStatus(report, 'new');
+    line = `${plural(fresh, 'new layout failure', 'new layout failures')} on ${pages}`;
+    line += `, ${countStatus(report, 'existing')} existing, ${countStatus(report, 'fixed')} fixed`;
+  }
   if (report.counts.resize_only > 0) line += `, ${report.counts.resize_only} resize-only`;
   if (errors > 0) line += `, ${plural(errors, 'page', 'pages')} not loaded`;
   return line;
