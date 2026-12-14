@@ -14,3 +14,20 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
 - **Exact next step:** the first thing the next session should do.
 
 ## Log
+
+### 2026-12-14 — Bootstrap: the handoff files — session 1
+- **Done:** created the 15 files of handoff.md and committed them as `docs: add spec, plan and agent config` (8bec4da), in a Claude Code cloud session. No Phase 0 task was started.
+- **Verification:** each file compared byte for byte with its block in handoff.md (15 of 15 identical); `.claude/settings.json` parses; both hooks pass `bash -n` and are committed as 100755; the pushed branch holds the same 15 files.
+- **Decisions and why:** none.
+- **Deviations from the spec:** the first commit is on `claude/new-session-9ix7cf`, not `main`: the cloud checkout already existed on that branch, so `git init -b main` was skipped. `nahoomg/layoutsweep` already existed on GitHub (public, empty), and this first push made `claude/new-session-9ix7cf` its default branch, because `main` didn't exist.
+- **Open issues:**
+  - Phase 0's `gh repo create … --push` will fail because the repo exists. If `main` still doesn't exist, create it from this branch with `git push -u origin main` and make it the default branch before any PR: `gh pr create` targets the default branch.
+  - Cloud sessions can't run the phases as written: Playwright's download hosts (`cdn.playwright.dev`, `playwright.download.prss.microsoft.com`, `playwright.azureedge.net`) are blocked; the container has Node 22.23.5, pnpm 10.28.0 and Playwright 1.63.0 with Chromium only; `gh pr …` is refused (only `gh api` works); pushes go only to the session's `claude/…` branch unless the human allows another.
+  - For the first session's list of contradictions:
+    1. AC6.6 bans "verified" in every report, but `culprits[].result` can be `unverified` (AC4.2, §4.4).
+    2. §4.4's and §4.5's examples break the sort rule and the 20-row limit. Sorted by first width then ID, a `clipped-content` failure comes first and the viewport protrusion 4th, so its screenshot is `04-viewport-protrusion.png` and it isn't the Markdown table's first row; a page with 7 failures shouldn't print "…and 4 more".
+    3. AC1.5 (each width collected at most once per page load) conflicts with §6.8's proof and §6.7's `sweepPage` confirmation, which collect the middle width again.
+    4. §4.3 implies the `#x` and `#y` suffixes only when both axes clip; §6.5 and §12.2 use them for every `clipped-content` failure.
+    5. npm on 2026-12-14: Playwright 1.66.0, TypeScript 7.0.2 and Vitest 5.1.2 match §8.1, but Biome's latest is 2.6.11 (latest 2.5.x: 2.5.15, so `pnpm add` won't install a 2.5.x as §8.3 says) and pnpm's is 12.29.0 (12.0.0 shipped 2026-08-26; latest 11.x: 11.29.1).
+- **Quota:** not limited.
+- **Exact next step:** check that `main` exists and is the default branch (create it from this branch if not), then start a fresh session in plan mode and paste handoff.md's first-session prompt.
