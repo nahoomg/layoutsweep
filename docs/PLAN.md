@@ -140,11 +140,11 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 AC2.5, F3, AC8.2, §6.6, §6.7, §12, ADR 0003.
 
 **Tasks**
-- [ ] `src/ranges.ts`: bisection and the small-range scan (§6.6), pure over a presence callback.
-- [ ] `src/sweep.ts`: one page from breakpoints to confirmation (§6.6, §6.7), including the `wrapping` suppression of AC2.4.
-- [ ] Concurrency across pages (AC3.5).
-- [ ] `cli check` with a short summary: one line per failure with its type, selectors and ranges. The full reports come in Phase 5.
-- [ ] `test/e2e.test.ts`, steps 1, 2 (without culprits) and 4 of SPEC §12.4.
+- [x] `src/ranges.ts`: bisection and the small-range scan (§6.6), pure over a presence callback.
+- [x] `src/sweep.ts`: one page from breakpoints to confirmation (§6.6, §6.7), including the `wrapping` suppression of AC2.4.
+- [x] Concurrency across pages (AC3.5).
+- [x] `cli check` with a short summary: one line per failure with its type, selectors and ranges. The full reports come in Phase 5.
+- [x] `test/e2e.test.ts`, steps 1, 2 (without culprits) and 4 of SPEC §12.4.
 
 **Acceptance criteria:** AC2.5, AC3.1–AC3.5, AC8.2.
 

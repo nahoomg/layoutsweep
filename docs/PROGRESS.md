@@ -70,3 +70,25 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
 - **Open issues:** ADR 0004 gives up a little recall: a menu of plain inline links that leaves one link alone on a row isn't reported. The campaign will show whether that matters.
 - **Quota:** not limited.
 - **Exact next step:** Phase 3, `src/ranges.ts` and the sweep.
+
+### 2026-12-14 — Phase 3: exact ranges, confirmation and `layoutsweep check` — session 1
+- **Done:** `feat(ranges): find exact boundaries and small-range layouts` (92b785d), `feat(sweep): sweep a page and confirm failures on a fresh load` (dc384b6), `feat(cli): add check command with a summary` (585a39a), `test: check the demo fixture end to end in three browsers` (c85a6d8), `test: make the AC3.5 concurrency check independent of timing` (6d9cc80). Tests for AC2.5, AC3.1–AC3.5 and AC8.2, and the `check` usage errors and exit 3.
+- **Verification:**
+  - `pnpm check` in a clean worktree exits 0 on 92b785d (47 tests), 585a39a (57), c85a6d8 (62) and 6d9cc80 (62). On dc384b6 it failed once: the AC3.5 test, fixed in 6d9cc80. Two full test runs at once both pass (62 of 62).
+  - `node dist/cli.js check fixtures/demo.html` prints the seven failures of §12.2 with their ranges, all confirmed, and exits 1, in about 9 s. `--browser firefox` and `--browser webkit` print the same lines, in about 17 s and 18 s (Firefox's first launch took 28 s).
+  - Mutation checks: without the `wrapping` suppression, AC2.5 fails; with every failure counted as reproduced, AC3.3 fails; with pages swept one at a time, AC3.5 fails in 21 s instead of hanging.
+- **Decisions and why:**
+  - Confirmation loads the page once per distinct middle width, and checks every failure whose range has that middle against that one load. The check per failure is the same as §6.7's, with fewer loads.
+  - A failure's detail is measured at its first range's middle width (§4.4). That costs a render per distinct middle width: 116 renders on the demo instead of the prototype's 110. §12.3 now records this, with the timings.
+  - A `small-range` failure is confirmed when the fresh load shows the same arrangement of the container's children as the sweep did.
+  - An `--ignore` selector the browser can't parse is a usage error (exit 2), raised by the first collect. A page that fails to load makes the run exit 3 even when another page has failures (§4.4: "a page with an error … the run exits 3").
+  - Test helpers: `test/support/options.ts` (the defaults of §4.1) and `test/support/demo.ts` (the table of §12.2). AC8.2 is in its own file, `test/engines.test.ts`, so it runs in parallel with the Chromium end-to-end file. The browser-heavy tests get a 120 s timeout.
+- **Deviations from the spec:**
+  - `--json` and `--write` exit 2 with "not available yet" until Phase 5. The colour setting is parsed but not used yet.
+  - `test/e2e.test.ts` runs §12.4 step 1 without `--write`, step 2 without culprits or counts, and step 4 (AC3.4) on `runSweep`'s result as JSON. Phase 5 moves them to the JSON report.
+- **Open issues:**
+  - dc384b6's AC3.5 test can fail on a busy machine. 6d9cc80 fixes it, but that one commit stays red under load: rewriting the unpushed history was refused in this session.
+  - In Chromium, confirmation is half the demo's run time (7 fresh loads, each with the 500 ms settle). Running confirmations in parallel would halve it, at some risk to determinism; not done.
+  - Firefox and WebKit take about twice as long as Chromium on the demo.
+- **Quota:** not limited.
+- **Exact next step:** Phase 4, culprits (§6.8) and screenshots (§6.9).

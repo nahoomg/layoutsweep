@@ -670,6 +670,7 @@ On Dec 14, 2026, a 240-line prototype of §6.4–§6.6 ran on this fixture with 
 - Without the small-range rule, the grid's third child was also reported as `wrapping` at 768, a duplicate of the same root cause.
 - A 57-line culprit prototype switched declarations off through `CSS.setStyleTexts` and restored them: `.promo { min-width: 400px }` (line 13) and `.badge-table { width: 240px }` (line 18) were confirmed, `.promo { width: 100% }` wasn't, and every failure came back after the restore.
 - The prototype read breakpoints through the CSSOM. The CDP path of §6.3 and the Firefox and WebKit results are first checked in Phases 1 and 3.
+- Phase 3's implementation (Playwright 1.66, Chromium 160, Firefox 162 and WebKit 27.2, headless, on a 4-core Linux VM) found the same seven failures and ranges in all three engines, all confirmed. It took 116 renders: the prototype's 110, plus 6 at the failures' middle widths, where §4.4 measures each detail (768 was already collected). A Chromium run took about 9 s: about 4 s of renders (34 ms each, 25 ms of it the two-frame wait) and about 4 s of fresh-load confirmations, mostly `--settle 500` on each of 7 loads. Firefox took about 17 s and WebKit about 18 s.
 
 If the final implementation differs on any value above, record the evidence in PROGRESS and update §12 in a `docs:` commit, together with the test.
 
