@@ -56,3 +56,17 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
 - **Open issues:** none new.
 - **Quota:** not limited.
 - **Exact next step:** Phase 2, the detectors on the recorded snapshots.
+
+### 2026-12-14 — Phase 2: the detectors — session 1
+- **Done:** `feat(detect): add references and the protrusion detectors` (10734d9), `docs: treat inline boxes as text in collision and wrapping` (956be34, ADR 0004), `feat(detect): add the collision, wrapping and clipped-content detectors` (2512adf). Tests for AC2.1–AC2.4 and AC2.6–AC2.8, and the narrow-screen reference.
+- **Verification:** `pnpm check` exits 0 on each of the three commits in a clean worktree (41 tests at the last one). `pnpm vitest run test/detect.test.ts`: 14 tests in about 0.3 s, with no browser. On the 20 recorded snapshots, `detect()` gives exactly the failures of SPEC §12.2 at every width, plus the grid's third child as `wrapping` at 768, which the small-range rule removes in Phase 3.
+- **Decisions and why:**
+  - ADR 0004: inline elements are text. The detectors as first written reported 5 collisions and 2 wrapping failures on a page with one paragraph of four links, all ordinary text wrapping. SPEC AC2.3, AC2.4, §6.5 and §6.6 now say so. The fixture's results don't change.
+  - Thresholds compare with `d >= 1 - 1e-6`, so floating-point sums of exact CSS pixels can't move a boundary.
+  - `References` takes the sampled snapshots by requested width and caches each selector set's answer. `widthOf` exists for tests and for `-v` logging later.
+  - A relation detector reports nothing when no sampled width shows all its elements: without a reference there is nothing to compare.
+  - Details print lengths to two decimals at most: "out of … by 24.5 px".
+- **Deviations from the spec:** none left: the inline rule is now in the spec.
+- **Open issues:** ADR 0004 gives up a little recall: a menu of plain inline links that leaves one link alone on a row isn't reported. The campaign will show whether that matters.
+- **Quota:** not limited.
+- **Exact next step:** Phase 3, `src/ranges.ts` and the sweep.

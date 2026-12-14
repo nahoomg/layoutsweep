@@ -109,8 +109,8 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F2 (except AC2.5), §6.5, ADR 0001.
 
 **Tasks**
-- [ ] `src/detect.ts`: references per element set (§3.1) built from the sampled snapshots, and the detectors for `viewport-protrusion`, `element-protrusion`, `collision`, `wrapping` and `clipped-content`, with the details of §6.5.
-- [ ] Synthetic snapshot builders in `test/support/snapshots.ts` for the cases the fixture doesn't cover.
+- [x] `src/detect.ts`: references per element set (§3.1) built from the sampled snapshots, and the detectors for `viewport-protrusion`, `element-protrusion`, `collision`, `wrapping` and `clipped-content`, with the details of §6.5.
+- [x] Synthetic snapshot builders in `test/support/snapshots.ts` for the cases the fixture doesn't cover.
 
 **Acceptance criteria:** AC2.1–AC2.4, AC2.6–AC2.8.
 
