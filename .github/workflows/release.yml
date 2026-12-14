@@ -1,0 +1,40 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Check that package.json's version is the tag's
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::package.json's version is $version, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1; reads packageManager
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "26"
+          registry-url: https://registry.npmjs.org
+      - name: Update npm for staged publishing
+        run: npm install -g npm@11
+      - run: pnpm install --frozen-lockfile
+      # pnpm check runs the Firefox and WebKit tests too (AC8.1, AC8.2).
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm check
+      # No token: trusted publishing authenticates through OIDC and adds provenance. The human
+      # approves the staged version on npmjs.com with 2FA.
+      - name: Stage the npm release
+        run: npm stage publish
+      - name: Draft the GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --draft --notes-file "$RUNNER_TEMP/notes.md"
