@@ -141,6 +141,7 @@ expect(fromTest.failures.filter((f) => f.confirmed)).toEqual([]);
 ```
 - Options: `min`, `max`, `step`, `height`, `ignore`, `culprits` (default `true`, Chromium only), `screenshotsDir` (default: no screenshots), plus `browser`, `channel`, `wait`, `settle`, `timeout`, `cookies` and `headers` for `sweepUrl`.
 - Both return the page object of §4.4. `sweepPage` never navigates. It confirms by resizing to `max` and back (AC6.7), and leaves the viewport at its original size.
+- `sweepUrl` throws `EnvironmentError` when the browser isn't installed or the page doesn't load, so a test can't pass on a page that never loaded. Both throw `UsageError` for invalid options. With `screenshotsDir`, each failure's `screenshot` is its PNG's path in that directory.
 
 ### 4.3 Failure types and their names in reports
 | Type | Text and Markdown label | Elements reported |
@@ -219,7 +220,7 @@ Screenshots are in this run's `layoutsweep-report` artifact.
 
 <sub>layoutsweep 1.0.0 · Chromium 160 · "No layout failure found" covers the widths checked, not every state of the page.</sub>
 ````
-The example shows three of the demo's seven rows. The table lists at most 20 failures per page, in the order of §4.4; past that, a line says "…and N more in the full report." A selector longer than 60 characters keeps as many of its last parts as fit in 60 characters after a leading `… > `. In `diff` mode it lists new failures only, and adds a line with the counts of existing and fixed ones.
+The example shows three of the demo's seven rows. The line about screenshots appears only when an HTML report is written: it names the artifact when the `LAYOUTSWEEP_ARTIFACT` environment variable is set, as the Action sets it (§4.7), and otherwise says "Screenshots are in the HTML report." The table lists at most 20 failures per page, in the order of §4.4; past that, a line says "…and N more in the full report." A selector longer than 60 characters keeps as many of its last parts as fit in 60 characters after a leading `… > `. In `diff` mode it lists new failures only, and adds a line with the counts of existing and fixed ones.
 
 ### 4.6 HTML report
 `DIR/index.html` and `DIR/shots/`. One page, with inline CSS and no scripts, fonts, or external images. For each swept page: the URL, the widths checked, and its failures. For each failure: the label, the selectors, a bar from `min` to `max` with its ranges shaded and labelled, the detail, the culprits with their results, and the screenshot. It works when opened from disk.
@@ -230,7 +231,7 @@ Inputs: `url` (required: the site to sweep, usually a preview deployment), `path
 Steps:
 1. If `github.event_name` is `pull_request_target`, print an error explaining why (the job would run the PR's code with write access) and exit 2.
 2. Set up pnpm and Node 26, install and build layoutsweep from the action's own checkout (`${{ github.action_path }}`), and run `pnpm exec playwright install --with-deps chromium` there.
-3. Run `check` on `url` joined with each path, or `diff --base <base-url> --head <url> --path …`, with `--write json=…`, `--write markdown=…` and `--write html=$RUNNER_TEMP/layoutsweep-report`, and keep the exit code.
+3. Run `check` on `url` joined with each path, or `diff --base <base-url> --head <url> --path …`, with `--write json=…`, `--write markdown=…`, `--write html=$RUNNER_TEMP/layoutsweep-report` and `LAYOUTSWEEP_ARTIFACT=layoutsweep-report` in the environment, and keep the exit code.
 4. Append the Markdown report to `$GITHUB_STEP_SUMMARY`, and set `verdict` from the JSON (`error` when no JSON was written).
 5. Upload `$RUNNER_TEMP/layoutsweep-report` with `actions/upload-artifact` as `layoutsweep-report`.
 6. With `comment: true` on a `pull_request` event: find the bot comment that starts with `<!-- layoutsweep-report -->` and update it, or create one, through `gh api`. A 403 (read-only token on a fork) prints a warning and continues.
@@ -267,7 +268,7 @@ jobs:
 | 0 | The run completed, and no page failed the `--fail-on` policy. |
 | 1 | The run completed, and at least one page failed it: by default, a confirmed failure (`check`) or a new confirmed failure (`diff`). |
 | 2 | Usage error. |
-| 3 | Environment error: a browser isn't installed, or a page failed to load (network error, HTTP 400 or more, timeout). |
+| 3 | Environment error: a browser isn't installed, a page failed to load (network error, HTTP 400 or more, timeout), or a `--write` output couldn't be written. |
 | 4 | Internal error, or the demo didn't reproduce. |
 
 ## 5. Architecture
@@ -367,7 +368,7 @@ At the failure's middle width on the swept page: scroll the first element into v
 
 ## 7. Security and trust rules
 1. **It only looks.** layoutsweep loads the URLs it's given and changes nothing on them except the three temporary edits in CLAUDE.md's rules. It never clicks, types or submits.
-2. **Secrets stay out of reports.** Cookie and header values never appear in any report or log; they show as `[redacted]`.
+2. **Secrets stay out of reports.** Cookie and header values never appear in any report or log; they show as `[redacted]`. That includes page text that echoes them, such as an ID or a stylesheet URL, for values of at least 4 characters (ADR 0006).
 3. **Screenshots can show private content** when cookies are used. Reports stay on disk; the Action uploads them only as a workflow artifact. The README says so.
 4. **It runs on a PR's code in CI.** The Action refuses `pull_request_target` (AC10.3), which would run a PR's code with write access.
 5. **Campaign etiquette** (§9.3): one page at a time per host, and one sweep per page per day.
