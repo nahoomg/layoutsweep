@@ -74,10 +74,10 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Cites:** SPEC §3.2 F1 and AC8.1, §6.1–§6.4, §9.2.
 
 **Tasks**
-- [ ] `src/browser.ts`: launch (with the missing-browser error of AC8.1), contexts with headers, cookies and the no-animation init script, loading with `--wait`, `--settle` and `--timeout`, and `resize(page, width)` with the two-frame wait.
-- [ ] `src/types.ts` and `src/collect.ts` (§6.4), with the selector algorithm.
-- [ ] `src/breakpoints.ts`: the pure parser (the table of §6.3), the CSSOM walk, the CDP path for Chromium, and `sampledWidths`.
-- [ ] `scripts/record-snapshots.mjs` and the snapshots of §9.2.
+- [x] `src/browser.ts`: launch (with the missing-browser error of AC8.1), contexts with headers, cookies and the no-animation init script, loading with `--wait`, `--settle` and `--timeout`, and `resize(page, width)` with the two-frame wait.
+- [x] `src/types.ts` and `src/collect.ts` (§6.4), with the selector algorithm.
+- [x] `src/breakpoints.ts`: the pure parser (the table of §6.3), the CSSOM walk, the CDP path for Chromium, and `sampledWidths`.
+- [x] `scripts/record-snapshots.mjs` and the snapshots of §9.2.
 
 **Acceptance criteria:** AC1.1–AC1.7, AC8.1.
 

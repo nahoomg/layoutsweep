@@ -40,3 +40,19 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
 - **Open issues:** human steps not done: push `main` and make it the default branch, allow merge commits only, protect `main` once CI has passed, and reserve the npm name (SPEC §10). CI hasn't run: it triggers on pull requests and pushes to `main` only.
 - **Quota:** not limited.
 - **Exact next step:** Phase 1.
+
+### 2026-12-14 — Phase 1: browser setup, the collector, selectors and breakpoints — session 1
+- **Done:** `feat(browser)` (1e2ae38), `feat(collect)` (29a8c11), `feat(breakpoints)` (3b3ca87), `test: record demo fixture snapshots` (bf1304c). Tests for AC1.1–AC1.7 and AC8.1; the collector and AC1.2 run in all three engines.
+- **Verification:** `pnpm check` exits 0 on each of the four commits, run in a clean worktree (27 tests in 6 files at the last one). `pnpm record-snapshots` writes 20 files. A mutation check, `resize()` waiting one frame instead of two, makes the AC1.5 test fail 3 times out of 3.
+- **Decisions and why:**
+  - CDP media queries work on an already loaded page: a late `DOM.enable` and `CSS.enable` still returns every `CSSMedia` (cross-origin, nested, `<link media>`, `@import` media) and a `styleSheetAdded` event per sheet. So `readMediaTexts` opens a short CDP session after load, and `sweepPage` can use CDP in Chromium too.
+  - The per-load width cache is the `Sampler` class in `src/sweep.ts`, since the sweep owns it; the AC1.5 test needs it now. The rest of `sweep.ts` comes in Phase 3.
+  - Clip overflow leaves out `position: fixed` descendants, which an ancestor's overflow doesn't clip, and measures text only inside an element that hides overflow (the only place it counts).
+  - `engineOf` falls back to the user agent, because `context.browser()` is null for persistent contexts that `sweepPage` may get.
+  - A launch error about missing system libraries is exit 3 with `npx playwright install-deps <browser>`, not an internal error. `--channel` with Firefox or WebKit is a usage error.
+  - `toUrl` keeps http(s) and file URLs, treats anything without a scheme as a local path, and refuses other schemes with exit 2.
+  - The AC8.1 test builds `src/` into `node_modules/.cache/layoutsweep-build-*` and launches from a fresh Node process, because Playwright reads `PLAYWRIGHT_BROWSERS_PATH` when it's imported.
+- **Deviations from the spec:** none.
+- **Open issues:** none new.
+- **Quota:** not limited.
+- **Exact next step:** Phase 2, the detectors on the recorded snapshots.
