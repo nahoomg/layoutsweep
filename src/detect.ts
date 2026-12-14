@@ -261,6 +261,25 @@ export function containers(snap: Snapshot): [ElementRecord, ElementRecord[]][] {
 }
 
 /**
+ * Each container's arrangement, for the small-range scan (SPEC §6.6): the sizes of its rows of
+ * visible, in-flow, boxed children, top first, joined by "+". Containers with fewer than 2 such
+ * children have none.
+ */
+export function arrangements(snap: Snapshot): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [container, kids] of containers(snap)) {
+    if (kids.length >= 2)
+      out.set(
+        container.sel,
+        rowsOf(kids)
+          .map((r) => r.length)
+          .join('+'),
+      );
+  }
+  return out;
+}
+
+/**
  * AC2.4: a visible container with 3 or more visible in-flow boxed children, all on one row at their
  * reference, whose children now form 2 or more rows, some row with 2 or more and the last row with
  * exactly 1. The last child is reported.
