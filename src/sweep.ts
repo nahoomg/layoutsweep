@@ -14,6 +14,7 @@ import { CULPRIT_TYPES, CulpritSession, smallRangeNote } from './culprit.js';
 import { arrangements, detect, type Finding, References, visible } from './detect.js';
 import { EnvironmentError, UsageError } from './errors.js';
 import { exactRanges, middle, type SmallRange, smallRanges, subtractRanges } from './ranges.js';
+import { type Outline, screenshot } from './shots.js';
 import type {
   BrowserName,
   CollectArgs,
@@ -60,6 +61,8 @@ export interface RunOptions extends PageOptions {
   cookies: Record<string, string>;
   headers: Record<string, string>;
   concurrency: number;
+  /** Take a screenshot of each confirmed failure (for the HTML report). */
+  screenshots?: boolean;
 }
 
 /** A run of `check`: the browser, one result per page in command-line order, and the time. */
@@ -67,6 +70,14 @@ export interface RunResult {
   browser: { name: BrowserName; version: string };
   pages: PageResult[];
   seconds: number;
+  /** The screenshots, in report order: each failure's `screenshot` names its path. */
+  shots: Shot[];
+}
+
+/** A failure's screenshot: its path inside the HTML report's directory, and the PNG. */
+export interface Shot {
+  path: string;
+  png: Buffer;
 }
 
 /** What sweeping one loaded page finds. */
@@ -186,14 +197,16 @@ function newFailure(
 /**
  * Sweeps a loaded page (SPEC §5 steps 3 and 4): breakpoints and sampled widths, the reference at
  * `max` and every sampled width, detection, exact ranges, the small-range scan with its
- * `wrapping` suppression, details at each failure's middle width, and confirmation through
- * `recollect`.
+ * `wrapping` suppression, details at each failure's middle width, confirmation through
+ * `recollect`, then culprits through `culprits` and, when `shots` is given, a screenshot of each
+ * confirmed failure, both at the failure's middle width.
  */
 export async function sweepLoadedPage(
   page: Page,
   options: PageOptions,
   recollect: Recollect,
   culprits: Culprits,
+  shots?: Map<Failure, Buffer>,
 ): Promise<LoadedSweep> {
   const log = options.log ?? (() => undefined);
   const args: CollectArgs = { ignore: options.ignore, limit: ELEMENT_LIMIT };
@@ -316,23 +329,31 @@ export async function sweepLoadedPage(
     }
   }
 
-  // Culprits at each confirmed failure's middle width (SPEC §6.8).
+  // Culprits and screenshots at each confirmed failure's middle width (SPEC §6.8, §6.9).
   const confirmed = failures.filter((f) => f.confirmed);
-  if ('skipped' in culprits) {
-    if (confirmed.length > 0) warnings.push(`culprits skipped: ${culprits.skipped}`);
-  } else {
-    const queries = queryRangesOf(media.texts);
-    const proving: Proving = { page, session: culprits.session, args, refs, warnings, log };
-    for (const failure of confirmed) {
-      const range = failure.ranges[0];
-      if (range === undefined) continue;
-      if (failure.type === 'small-range') {
-        failure.note = smallRangeNote(range, queries);
-      } else if (CULPRIT_TYPES.has(failure.type) && !proving.stopped) {
-        const w = checkAt.get(failure) ?? middle(range);
-        await resize(page, w, options.height);
-        await explain(proving, failure, await sampler.at(w), w);
-      }
+  const session = 'session' in culprits ? culprits.session : undefined;
+  if ('skipped' in culprits && confirmed.length > 0) {
+    warnings.push(`culprits skipped: ${culprits.skipped}`);
+  }
+  const queries = queryRangesOf(media.texts);
+  const proving: Proving | undefined =
+    session === undefined ? undefined : { page, session, args, refs, warnings, log };
+  for (const failure of confirmed) {
+    const range = failure.ranges[0];
+    if (range === undefined) continue;
+    if (proving !== undefined && failure.type === 'small-range') {
+      failure.note = smallRangeNote(range, queries);
+    }
+    const prove =
+      proving !== undefined && CULPRIT_TYPES.has(failure.type) && proving.stopped !== true;
+    if (!prove && shots === undefined) continue;
+    const w = checkAt.get(failure) ?? middle(range);
+    await resize(page, w, options.height);
+    const snap = await sampler.at(w);
+    if (prove) await explain(proving, failure, snap, w);
+    if (shots !== undefined) {
+      const png = await screenshot(page, outlinesOf(failure, snap));
+      if (png !== null) shots.set(failure, png);
     }
   }
 
@@ -343,6 +364,16 @@ export async function sweepLoadedPage(
     failures: confirmed,
     resizeOnly: failures.filter((f) => !f.confirmed),
   };
+}
+
+/** What a failure's screenshot outlines: its elements, and an `element-protrusion`'s parent. */
+function outlinesOf(failure: Failure, snap: Snapshot): Outline[] {
+  const outlines: Outline[] = failure.elements.map((sel) => ({ sel, color: 'red' }));
+  if (failure.type === 'element-protrusion') {
+    const parent = containerOf(snap, failure.elements[0] ?? '');
+    if (parent !== undefined) outlines.push({ sel: parent, color: 'blue' });
+  }
+  return outlines;
 }
 
 /** What proving culprits on one swept page needs, and whether an error stopped it. */
@@ -432,11 +463,13 @@ function errorResult(url: string, message: string): PageResult {
 /**
  * Sweeps one URL in its own context (SPEC §5 step 2): loads it at `max`, sweeps it, and confirms
  * each failure on a fresh load in the same context. A page that fails to load gets an `error`.
+ * When `shots` is given, each confirmed failure's screenshot goes into it.
  */
 export async function sweepTarget(
   browser: Browser,
   url: string,
   options: RunOptions,
+  shots?: Map<Failure, Buffer>,
 ): Promise<PageResult> {
   const log = options.log;
   const labelled: RunOptions = { ...options };
@@ -468,7 +501,7 @@ export async function sweepTarget(
         await loaded.close();
       }
     };
-    const swept = await sweepLoadedPage(page, labelled, fresh, culprits);
+    const swept = await sweepLoadedPage(page, labelled, fresh, culprits, shots);
     return {
       url,
       path: null,
@@ -522,8 +555,27 @@ export function sweepTargets(
   browser: Browser,
   urls: readonly string[],
   options: RunOptions,
+  shots?: Map<Failure, Buffer>,
 ): Promise<PageResult[]> {
-  return mapLimit(urls, options.concurrency, (url) => sweepTarget(browser, url, options));
+  return mapLimit(urls, options.concurrency, (url) => sweepTarget(browser, url, options, shots));
+}
+
+/**
+ * Names each screenshot `shots/NN-<type>.png`, numbered in report order across all pages
+ * (SPEC §6.9), and sets each failure's `screenshot` to its path.
+ */
+export function numberShots(pages: readonly PageResult[], shots: Map<Failure, Buffer>): Shot[] {
+  const out: Shot[] = [];
+  for (const page of pages) {
+    for (const failure of page.failures) {
+      const png = shots.get(failure);
+      if (png === undefined) continue;
+      const path = `shots/${String(out.length + 1).padStart(2, '0')}-${failure.type}.png`;
+      failure.screenshot = path;
+      out.push({ path, png });
+    }
+  }
+  return out;
 }
 
 /** Launches the browser once and sweeps every URL, `concurrency` pages at a time (SPEC §5). */
@@ -531,11 +583,13 @@ export async function runSweep(urls: readonly string[], options: RunOptions): Pr
   const started = performance.now();
   const browser = await launchBrowser(options.browser, options.channel);
   try {
-    const pages = await sweepTargets(browser, urls, options);
+    const shots = options.screenshots === true ? new Map<Failure, Buffer>() : undefined;
+    const pages = await sweepTargets(browser, urls, options, shots);
     return {
       browser: { name: options.browser, version: browser.version() },
       pages,
       seconds: Math.round((performance.now() - started) / 100) / 10,
+      shots: shots === undefined ? [] : numberShots(pages, shots),
     };
   } finally {
     await browser.close();
