@@ -53,19 +53,24 @@ const quick = { ...small, load: { ...small.load, settle: 0 } };
 describe('chromium sweep', () => {
   let browser: Browser;
   let server: TestServer;
-  let inFlight = 0;
-  let mostInFlight = 0;
+  /**
+   * The AC3.5 race. The slow page's first load waits until the fast page has loaded, which only
+   * happens when both are swept at once; its later loads wait until the fast page has confirmed,
+   * so the slow page finishes last. Each wait gives up after 10 s, so a broken sweep fails the
+   * test instead of hanging it.
+   */
+  const race = { fastLoaded: false, fastConfirmed: false, slowLoads: 0, waits: [] as string[] };
 
-  /** Serves `body` after `delay` ms, counting the requests in flight. */
-  function counted(body: string, delay: number): Route {
-    return (_req: IncomingMessage, res: ServerResponse) => {
-      inFlight++;
-      mostInFlight = Math.max(mostInFlight, inFlight);
-      setTimeout(() => {
-        inFlight--;
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(body);
-      }, delay);
-    };
+  function slow(_req: IncomingMessage, res: ServerResponse): void {
+    const first = race.slowLoads++ === 0;
+    const started = Date.now();
+    const poll = setInterval(() => {
+      const ready = first ? race.fastLoaded : race.fastConfirmed;
+      if (!ready && Date.now() - started < 10_000) return;
+      clearInterval(poll);
+      race.waits.push(`${first ? 'load' : 'reload'} ${ready ? 'released' : 'timed out'}`);
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(SLOW);
+    }, 10);
   }
 
   beforeAll(async () => {
@@ -73,8 +78,8 @@ describe('chromium sweep', () => {
     server = await serve({
       '/grid': GRID,
       '/load-only': LOAD_ONLY,
-      '/slow': counted(SLOW, 300),
-      '/fast': counted(FAST, 0),
+      '/slow': slow,
+      '/fast': FAST,
     });
   });
   afterAll(async () => {
@@ -147,21 +152,24 @@ describe('chromium sweep', () => {
   });
 
   test('AC3.5 two pages at once keep the command-line order', async () => {
-    inFlight = 0;
-    mostInFlight = 0;
-    const lines: string[] = [];
+    Object.assign(race, { fastLoaded: false, fastConfirmed: false, slowLoads: 0, waits: [] });
     const urls = [`${server.origin}/slow`, `${server.origin}/fast`];
+    const fast = `${urls[1]}: `;
     const pages = await sweepTargets(browser, urls, {
       ...quick,
-      log: (line) => lines.push(line),
+      log: (line) => {
+        if (!line.startsWith(fast)) return;
+        race.fastLoaded = true;
+        if (line.startsWith(`${fast}confirm `)) race.fastConfirmed = true;
+      },
     });
 
-    expect(mostInFlight).toBe(2);
-    // The fast page finished first, and the results still follow the command line.
-    const last = (url: string): number => lines.findLastIndex((l) => l.startsWith(`${url}: `));
-    expect(last(urls[1] ?? '')).toBeLessThan(last(urls[0] ?? ''));
+    // The fast page loaded while the slow page's load was pending, and confirmed before the slow
+    // page's confirmation load: the slow page finished last.
+    expect(race.waits).toEqual(['load released', 'reload released']);
     expect(pages.map((p) => p.url)).toEqual(urls);
-    // Each page has its own context, so the slow page never sees the fast page's cookie.
+    // Each page has its own context: the slow page loaded after the fast page set its cookie, and
+    // never saw it.
     expect(pages.map((p) => brief(p.failures))).toEqual([
       [['viewport-protrusion@div.slow', [[400, 449]], true]],
       [['viewport-protrusion@div.fast', [[400, 429]], true]],
