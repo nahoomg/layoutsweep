@@ -1,10 +1,80 @@
-import type { Page } from 'playwright';
-import { resize } from './browser.js';
+import { performance } from 'node:perf_hooks';
+import type { Browser, Page } from 'playwright';
+import { breakpointsOf, readMediaTexts, sampledWidths } from './breakpoints.js';
+import { type LoadOptions, launchBrowser, newContext, openPage, resize } from './browser.js';
 import { collect } from './collect.js';
-import type { CollectArgs, Snapshot } from './types.js';
+import { arrangements, detect, type Finding, References } from './detect.js';
+import { EnvironmentError, UsageError } from './errors.js';
+import { exactRanges, middle, type SmallRange, smallRanges, subtractRanges } from './ranges.js';
+import type { BrowserName, CollectArgs, Failure, PageResult, Range, Snapshot } from './types.js';
 
 /** The most elements the collector records (AC1.6). */
 export const ELEMENT_LIMIT = 20_000;
+
+/** The defaults of SPEC §4.1. */
+export const DEFAULTS = {
+  min: 320,
+  max: 1440,
+  step: 16,
+  height: 900,
+  wait: 'load',
+  settle: 500,
+  timeout: 30,
+  concurrency: 2,
+} as const;
+
+/** How one page is swept, with every default filled in. */
+export interface PageOptions {
+  min: number;
+  max: number;
+  step: number;
+  height: number;
+  ignore: string[];
+  /** Find and prove culprits (Chromium only). */
+  culprits: boolean;
+  /** Progress lines for `-v`. They never contain cookie or header values. */
+  log?: (line: string) => void;
+}
+
+/** How a run launches its browser and loads its pages, with every default filled in. */
+export interface RunOptions extends PageOptions {
+  browser: BrowserName;
+  channel?: string;
+  load: LoadOptions;
+  cookies: Record<string, string>;
+  headers: Record<string, string>;
+  concurrency: number;
+}
+
+/** A run of `check`: the browser, one result per page in command-line order, and the time. */
+export interface RunResult {
+  browser: { name: BrowserName; version: string };
+  pages: PageResult[];
+  seconds: number;
+}
+
+/** What sweeping one loaded page finds. */
+export interface LoadedSweep {
+  breakpoints: number[];
+  widthsChecked: number;
+  warnings: string[];
+  failures: Failure[];
+  resizeOnly: Failure[];
+}
+
+/** Collects one width again for confirmation: on a fresh load, or after a resize round trip. */
+export type Recollect = (width: number) => Promise<Snapshot>;
+
+/** Runs the collector in the page. An `--ignore` selector the browser can't parse is a usage error. */
+export async function runCollector(page: Page, args: CollectArgs): Promise<Snapshot> {
+  try {
+    return await page.evaluate(collect, args);
+  } catch (error) {
+    const invalid = /invalid selector: ([^\n]*)/.exec(error instanceof Error ? error.message : '');
+    if (invalid !== null) throw new UsageError(`--ignore: invalid selector: ${invalid[1]}`);
+    throw error;
+  }
+}
 
 /** Resizes the page, waits two animation frames, and collects (SPEC §6.1 step 5). */
 export async function collectAt(
@@ -14,7 +84,7 @@ export async function collectAt(
   args: CollectArgs,
 ): Promise<Snapshot> {
   await resize(page, width, height);
-  return await page.evaluate(collect, args);
+  return await runCollector(page, args);
 }
 
 /**
@@ -25,13 +95,15 @@ export class Sampler {
   readonly #page: Page;
   readonly #height: number;
   readonly #args: CollectArgs;
+  readonly #onRender: ((width: number) => void) | undefined;
   readonly #cache = new Map<number, Snapshot>();
   #renders = 0;
 
-  constructor(page: Page, height: number, args: CollectArgs) {
+  constructor(page: Page, height: number, args: CollectArgs, onRender?: (width: number) => void) {
     this.#page = page;
     this.#height = height;
     this.#args = args;
+    this.#onRender = onRender;
   }
 
   /** The snapshot at a width, collected on first use. */
@@ -40,6 +112,7 @@ export class Sampler {
     if (cached !== undefined) return cached;
     const snapshot = await collectAt(this.#page, width, this.#height, this.#args);
     this.#renders++;
+    this.#onRender?.(width);
     this.#cache.set(width, snapshot);
     return snapshot;
   }
@@ -47,5 +120,293 @@ export class Sampler {
   /** How many widths were collected. */
   get renders(): number {
     return this.#renders;
+  }
+}
+
+/** Compares IDs the same way everywhere, so every list sorts the same in every run. */
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Report order (SPEC §4.4): by first width, then ID. */
+export function compareFailures(a: Failure, b: Failure): number {
+  return (a.ranges[0]?.[0] ?? 0) - (b.ranges[0]?.[0] ?? 0) || compareText(a.id, b.id);
+}
+
+/** The selector of the collected parent of the element with selector `sel`. */
+function containerOf(snap: Snapshot, sel: string): string | undefined {
+  const e = snap.els.find((r) => r.sel === sel);
+  return e === undefined || e.parent < 0 ? undefined : snap.els[e.parent]?.sel;
+}
+
+function newFailure(
+  finding: Pick<Finding, 'id' | 'type' | 'elements' | 'detail'>,
+  ranges: Range[],
+): Failure {
+  return {
+    id: finding.id,
+    type: finding.type,
+    elements: finding.elements,
+    ranges,
+    detail: finding.detail,
+    confirmed: false,
+    status: null,
+    culprits: [],
+    note: null,
+    screenshot: null,
+  };
+}
+
+/**
+ * Sweeps a loaded page (SPEC §5 steps 3 and 4): breakpoints and sampled widths, the reference at
+ * `max` and every sampled width, detection, exact ranges, the small-range scan with its
+ * `wrapping` suppression, details at each failure's middle width, and confirmation through
+ * `recollect`.
+ */
+export async function sweepLoadedPage(
+  page: Page,
+  options: PageOptions,
+  recollect: Recollect,
+): Promise<LoadedSweep> {
+  const log = options.log ?? (() => undefined);
+  const args: CollectArgs = { ignore: options.ignore, limit: ELEMENT_LIMIT };
+  const media = await readMediaTexts(page);
+  const warnings = [...media.warnings];
+  const breakpoints = breakpointsOf(media.texts, options.min, options.max);
+  const widths = sampledWidths(options.min, options.max, options.step, breakpoints);
+  log(`breakpoints: ${breakpoints.join(', ') || 'none'}; ${widths.length} sampled widths`);
+
+  const sampler = new Sampler(page, options.height, args, (w) => log(`render ${w}`));
+  const sampled = new Map<number, Snapshot>();
+  // The reference layout at max first, then every sampled width from narrow to wide.
+  for (const w of [options.max, ...widths]) sampled.set(w, await sampler.at(w));
+  if ([...sampled.values()].some((s) => s.truncated)) {
+    warnings.push(
+      `the page has more than ${ELEMENT_LIMIT} elements; only the first ${ELEMENT_LIMIT} were checked`,
+    );
+  }
+  const refs = new References(sampled);
+
+  const found = new Map<number, Finding[]>();
+  const findingsAt = async (w: number): Promise<Finding[]> => {
+    let list = found.get(w);
+    if (list === undefined) {
+      list = detect(await sampler.at(w), refs);
+      found.set(w, list);
+    }
+    return list;
+  };
+
+  // Every failure seen at a sampled width, with its exact ranges.
+  const first = new Map<string, Finding>();
+  for (const w of widths) {
+    for (const f of await findingsAt(w)) if (!first.has(f.id)) first.set(f.id, f);
+  }
+  const ranges = await exactRanges(
+    widths,
+    [...first.keys()],
+    async (w) => new Set((await findingsAt(w)).map((f) => f.id)),
+    (id, w, present) => log(`bisect ${id} at ${w}: ${present ? 'present' : 'absent'}`),
+  );
+
+  // Layouts that last at most 4 px next to a breakpoint, by container.
+  const small = await smallRanges(breakpoints, options.min, options.max, async (w) =>
+    arrangements(await sampler.at(w)),
+  );
+  const smallByContainer = new Map<string, SmallRange[]>();
+  for (const s of small) {
+    const list = smallByContainer.get(s.container);
+    if (list === undefined) smallByContainer.set(s.container, [s]);
+    else list.push(s);
+  }
+
+  const failures: Failure[] = [];
+  for (const [id, idRanges] of ranges) {
+    const finding = first.get(id);
+    const start = idRanges[0];
+    if (finding === undefined || start === undefined) continue;
+    let kept = idRanges;
+    // A container with a small-range failure at a width doesn't also wrap there (AC2.4).
+    if (finding.type === 'wrapping') {
+      const container = containerOf(await sampler.at(start[0]), finding.elements[0] ?? '');
+      const cut = container === undefined ? undefined : smallByContainer.get(container);
+      if (cut !== undefined) {
+        kept = subtractRanges(
+          idRanges,
+          cut.map((s) => s.range),
+        );
+      }
+      if (kept.length === 0) continue;
+    }
+    const firstRange = kept[0] ?? start;
+    const atMiddle = (await findingsAt(middle(firstRange))).find((f) => f.id === id);
+    const atStart = (await findingsAt(firstRange[0])).find((f) => f.id === id);
+    failures.push(newFailure(atMiddle ?? atStart ?? finding, kept));
+  }
+  for (const [container, list] of smallByContainer) {
+    const head = list[0];
+    if (head === undefined) continue;
+    failures.push(
+      newFailure(
+        {
+          id: `small-range@${container}`,
+          type: 'small-range',
+          elements: [container],
+          detail: `rows ${head.arrangement}, between ${head.before} and ${head.after}`,
+        },
+        list.map((s) => s.range),
+      ),
+    );
+  }
+  failures.sort(compareFailures);
+
+  // Confirmation (SPEC §6.7): one recollection per distinct middle width.
+  const again = new Map<number, Snapshot>();
+  for (const failure of failures) {
+    for (const range of failure.ranges) {
+      const w = middle(range);
+      let snap = again.get(w);
+      if (snap === undefined) {
+        snap = await recollect(w);
+        again.set(w, snap);
+      }
+      const container = failure.elements[0] ?? '';
+      const expected = smallByContainer.get(container)?.find((s) => s.range[0] === range[0]);
+      const present =
+        failure.type === 'small-range'
+          ? arrangements(snap).get(container) === expected?.arrangement
+          : detect(snap, refs).some((f) => f.id === failure.id);
+      log(`confirm ${failure.id} at ${w}: ${present ? 'reproduced' : "didn't reproduce"}`);
+      if (present) {
+        failure.confirmed = true;
+        break;
+      }
+    }
+  }
+
+  return {
+    breakpoints,
+    widthsChecked: sampler.renders,
+    warnings,
+    failures: failures.filter((f) => f.confirmed),
+    resizeOnly: failures.filter((f) => !f.confirmed),
+  };
+}
+
+/** A page that couldn't be swept (SPEC §4.4 `error`). */
+function errorResult(url: string, message: string): PageResult {
+  return {
+    url,
+    path: null,
+    breakpoints: [],
+    widths_checked: 0,
+    warnings: [],
+    error: message,
+    failures: [],
+    resize_only: [],
+  };
+}
+
+/**
+ * Sweeps one URL in its own context (SPEC §5 step 2): loads it at `max`, sweeps it, and confirms
+ * each failure on a fresh load in the same context. A page that fails to load gets an `error`.
+ */
+export async function sweepTarget(
+  browser: Browser,
+  url: string,
+  options: RunOptions,
+): Promise<PageResult> {
+  const log = options.log;
+  const labelled: RunOptions = { ...options };
+  if (log !== undefined) labelled.log = (line) => log(`${url}: ${line}`);
+  const size = { width: options.max, height: options.height };
+  const context = await newContext(browser, {
+    ...size,
+    headers: options.headers,
+    cookies: options.cookies,
+    urls: [url],
+  });
+  try {
+    const page = await openPage(context, url, size, options.load);
+    const args: CollectArgs = { ignore: options.ignore, limit: ELEMENT_LIMIT };
+    const fresh: Recollect = async (width) => {
+      const loaded = await openPage(context, url, { width, height: options.height }, options.load);
+      try {
+        return await runCollector(loaded, args);
+      } finally {
+        await loaded.close();
+      }
+    };
+    const swept = await sweepLoadedPage(page, labelled, fresh);
+    return {
+      url,
+      path: null,
+      breakpoints: swept.breakpoints,
+      widths_checked: swept.widthsChecked,
+      warnings: swept.warnings,
+      error: null,
+      failures: swept.failures,
+      resize_only: swept.resizeOnly,
+    };
+  } catch (error) {
+    if (error instanceof EnvironmentError) return errorResult(url, error.message);
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * Runs `fn` on every item, at most `limit` at a time, and returns the results in the items'
+ * order (AC3.5). After an error no new item starts; the error is thrown once the running ones end.
+ */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  let failed = false;
+  const worker = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const i = next++;
+      try {
+        results[i] = await fn(items[i] as T);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker);
+  const settled = await Promise.allSettled(workers);
+  const rejected = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (rejected !== undefined) throw rejected.reason;
+  return results;
+}
+
+/** Sweeps every URL in `browser`, `concurrency` pages at a time, in command-line order (AC3.5). */
+export function sweepTargets(
+  browser: Browser,
+  urls: readonly string[],
+  options: RunOptions,
+): Promise<PageResult[]> {
+  return mapLimit(urls, options.concurrency, (url) => sweepTarget(browser, url, options));
+}
+
+/** Launches the browser once and sweeps every URL, `concurrency` pages at a time (SPEC §5). */
+export async function runSweep(urls: readonly string[], options: RunOptions): Promise<RunResult> {
+  const started = performance.now();
+  const browser = await launchBrowser(options.browser, options.channel);
+  try {
+    const pages = await sweepTargets(browser, urls, options);
+    return {
+      browser: { name: options.browser, version: browser.version() },
+      pages,
+      seconds: Math.round((performance.now() - started) / 100) / 10,
+    };
+  } finally {
+    await browser.close();
   }
 }
