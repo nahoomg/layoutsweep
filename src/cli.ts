@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { toUrl } from './browser.js';
+import { DEMO_FIXTURE, demoDifferences } from './demo.js';
 import { diffPages, joinPath } from './diff.js';
 import { EnvironmentError, LayoutsweepError, UsageError } from './errors.js';
 import { renderHtml } from './report/html.js';
@@ -61,6 +63,8 @@ export async function main(argv: readonly string[], io: Io = processIo): Promise
       case 'check':
       case 'diff':
         return await runCommand(command, rest, io);
+      case 'demo':
+        return await runDemo(rest, io);
       case 'version':
         return runVersion(rest, io);
       case 'help':
@@ -417,6 +421,76 @@ async function runCommand(
   } catch (error) {
     return reportError(error, safe);
   }
+}
+
+/**
+ * `layoutsweep demo [--json]` (SPEC §4.8, AC9.1): sweeps the bundled fixture in Chromium with the
+ * default options, prints the report, writes the HTML report to a new temporary directory, and
+ * compares the results with SPEC §12.2. `fixture` replaces the bundled fixture, for tests.
+ */
+export async function runDemo(
+  args: readonly string[],
+  io: Io,
+  fixture: string = DEMO_FIXTURE,
+): Promise<number> {
+  try {
+    return await demo(args, io, fixture);
+  } catch (error) {
+    return reportError(error, io);
+  }
+}
+
+/** A new temporary directory for the demo's HTML report. */
+function demoDirectory(): string {
+  try {
+    return mkdtempSync(join(tmpdir(), 'layoutsweep-demo-'));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new EnvironmentError(`couldn't create a temporary directory: ${reason}`, {
+      cause: error,
+    });
+  }
+}
+
+async function demo(args: readonly string[], io: Io, fixture: string): Promise<number> {
+  let json: boolean;
+  try {
+    const { values } = parseArgs({ args: [...args], options: { json: { type: 'boolean' } } });
+    json = values.json === true;
+  } catch (error) {
+    throw new UsageError(error instanceof Error ? error.message : String(error));
+  }
+  const run: RunOptions = {
+    min: DEFAULTS.min,
+    max: DEFAULTS.max,
+    step: DEFAULTS.step,
+    height: DEFAULTS.height,
+    ignore: [],
+    culprits: true,
+    browser: 'chromium',
+    load: { wait: DEFAULTS.wait, settle: DEFAULTS.settle, timeout: DEFAULTS.timeout },
+    cookies: {},
+    headers: {},
+    concurrency: 1,
+    screenshots: true,
+  };
+  const result = await runSweep([toUrl(fixture)], run);
+  const report = toReport(result, run, ownVersion);
+  const dir = demoDirectory();
+  writeHtml(dir, report, result.shots, (text) => text);
+  io.out(json ? renderJson(report) : renderText(report, { color: colorFor(io, false) }));
+  // With --json, stdout carries the JSON alone.
+  const where = `HTML report: ${join(dir, 'index.html')}\n`;
+  if (json) io.err(where);
+  else io.out(where);
+  const [page] = report.pages;
+  const differences = page === undefined ? ['no page was swept'] : demoDifferences(page);
+  if (differences.length > 0) {
+    io.err("layoutsweep: the demo didn't reproduce; please open an issue\n");
+    for (const difference of differences) io.err(`  ${difference}\n`);
+    return 4;
+  }
+  return 0;
 }
 
 function runVersion(args: readonly string[], io: Io): number {
