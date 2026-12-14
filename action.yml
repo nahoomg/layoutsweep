@@ -29,7 +29,7 @@ inputs:
     required: false
     default: 'false'
   github-token:
-    description: The token for the comment. It needs `pull-requests: write`.
+    description: "The token for the comment. It needs `pull-requests: write`."
     required: false
     default: ${{ github.token }}
 outputs:
