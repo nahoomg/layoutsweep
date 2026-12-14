@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { renderHtml } from '../src/report/html.js';
 import { renderJson, toReport } from '../src/report/json.js';
 import { renderMarkdown, shortSelector } from '../src/report/markdown.js';
+import { redactPages, scrubber, secretsOf } from '../src/report/redact.js';
 import { renderText } from '../src/report/text.js';
 import type { Report } from '../src/types.js';
 import { expectGolden } from './support/golden.js';
@@ -186,5 +187,35 @@ describe('every format', () => {
     for (const [format, text] of Object.entries(outputs)) {
       if (format !== 'json') expect(text, format).toContain('no layout failure found at 81 widths');
     }
+  });
+});
+
+describe('redaction', () => {
+  test('cookie and header values are scrubbed from page text', () => {
+    const secrets = secretsOf(
+      { session: 'abc+def/ghi=', consent: '1' },
+      { Authorization: 'Bearer tok.en-123', 'X-Mode': 'on' },
+    );
+    const scrub = scrubber(secrets);
+    expect(scrub('a abc+def/ghi= b')).toBe('a [redacted] b');
+    // The URL-encoded form, and a bearer token on its own.
+    expect(scrub('style.css?s=abc%2Bdef%2Fghi%3D')).toBe('style.css?s=[redacted]');
+    expect(scrub('Bearer tok.en-123, then tok.en-123')).toBe('[redacted], then [redacted]');
+    // Values of 1 to 3 characters would match ordinary text such as widths.
+    expect(secrets).not.toContain('1');
+    expect(secrets).not.toContain('on');
+    expect(scrub('320–1440 px on 1 page')).toBe('320–1440 px on 1 page');
+    // Every string in the pages is scrubbed; numbers and the structure stay.
+    const [page] = redactPages(sampleReport().pages, scrubber(['demo.html']));
+    expect(page?.url).toBe('file:///work/fixtures/[redacted]');
+    expect(page?.failures[3]?.culprits[1]).toEqual({
+      selector: '.promo',
+      property: 'min-width',
+      value: '400px',
+      source: '[redacted]',
+      line: 13,
+      result: 'confirmed',
+    });
+    expect(page?.failures[3]?.ranges).toEqual([[320, 399]]);
   });
 });

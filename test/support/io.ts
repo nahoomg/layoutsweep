@@ -1,7 +1,10 @@
 import type { Io } from '../../src/cli.js';
 
-/** An Io that records what the CLI writes. */
-export function captureIo(env: Record<string, string | undefined> = {}): Io & {
+/** An Io that records what the CLI writes, for a terminal when `isTTY` is true. */
+export function captureIo(
+  env: Record<string, string | undefined> = {},
+  isTTY = false,
+): Io & {
   stdout: () => string;
   stderr: () => string;
 } {
@@ -14,7 +17,7 @@ export function captureIo(env: Record<string, string | undefined> = {}): Io & {
     err: (text) => {
       err += text;
     },
-    isTTY: false,
+    isTTY,
     env,
     stdout: () => out,
     stderr: () => err,

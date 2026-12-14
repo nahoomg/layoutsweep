@@ -1,33 +1,64 @@
-import { describe, expect, test } from 'vitest';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { toUrl } from '../src/browser.js';
 import { main } from '../src/cli.js';
-import { type RunResult, runSweep } from '../src/sweep.js';
+import type { Report } from '../src/types.js';
 import { brief, DEMO_FAILURES, demoPath } from './support/demo.js';
 import { captureIo } from './support/io.js';
-import { runOptions } from './support/options.js';
+import { forbiddenWordsIn } from './support/report.js';
 
 const SLOW = 120_000;
 
-/** The first Chromium run with default options, shared by the tests that need one. */
-let first: Promise<RunResult> | undefined;
-function firstRun(): Promise<RunResult> {
-  first ??= runSweep([toUrl(demoPath)], runOptions());
-  return first;
-}
-
-/** A run as its JSON text, without the timing (AC3.4). */
-function withoutTiming(run: RunResult): string {
-  return JSON.stringify({ ...run, seconds: 0 }, null, 2);
+/** One `check` run through the CLI: its exit code, what it printed, and its JSON report. */
+interface CliRun {
+  code: number;
+  stdout: string;
+  stderr: string;
+  report: Report;
 }
 
 describe('demo fixture end to end in chromium', () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'layoutsweep-e2e-'));
+  });
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Runs `check` on the demo fixture, writing every report (SPEC §12.4 step 1). */
+  async function check(json: string, html: string, markdown: string): Promise<CliRun> {
+    const io = captureIo();
+    const code = await main(
+      [
+        'check',
+        demoPath,
+        '--write',
+        `json=${join(dir, json)}`,
+        '--write',
+        `html=${join(dir, html)}`,
+        '--write',
+        `markdown=${join(dir, markdown)}`,
+      ],
+      io,
+    );
+    const report = JSON.parse(readFileSync(join(dir, json), 'utf8')) as Report;
+    return { code, stdout: io.stdout(), stderr: io.stderr(), report };
+  }
+
+  /** The first run, shared by the tests that read it. */
+  let first: Promise<CliRun> | undefined;
+  function firstRun(): Promise<CliRun> {
+    first ??= check('r1.json', 'html', 'r.md');
+    return first;
+  }
+
   test(
     'AC3.2 the demo fixture gives the expected ranges',
     async () => {
-      const run = await firstRun();
-      expect(run.browser.name).toBe('chromium');
-      expect(run.pages).toHaveLength(1);
-      const page = run.pages[0];
+      const page = (await firstRun()).report.pages[0];
       expect(page?.error).toBeNull();
       expect(page?.url).toBe(toUrl(demoPath));
       expect(page?.breakpoints).toEqual([768, 769]);
@@ -42,9 +73,24 @@ describe('demo fixture end to end in chromium', () => {
   );
 
   test(
+    'AC6.2 the JSON report has the counts, the verdict, and exit code 1',
+    async () => {
+      const { code, report, stderr } = await firstRun();
+      expect(code).toBe(1);
+      expect(stderr).toBe('');
+      expect(report.schema).toBe(1);
+      expect(report.browser.name).toBe('chromium');
+      expect(report.options).toEqual({ min: 320, max: 1440, step: 16, height: 900 });
+      expect(report.counts).toEqual({ pages: 1, failures: 7, resize_only: 0 });
+      expect(report.verdict).toBe('failures');
+    },
+    SLOW,
+  );
+
+  test(
     "AC4.3 the demo fixture's culprits",
     async () => {
-      const page = (await firstRun()).pages[0];
+      const page = (await firstRun()).report.pages[0];
       const culprits = (id: string): string[] =>
         (page?.failures.find((f) => f.id === id)?.culprits ?? []).map(
           (c) => `${c.source}:${c.line} ${c.selector} { ${c.property}: ${c.value} } ${c.result}`,
@@ -85,7 +131,7 @@ describe('demo fixture end to end in chromium', () => {
   test(
     'AC4.4 the small-range media query pair',
     async () => {
-      const grid = (await firstRun()).pages[0]?.failures.find(
+      const grid = (await firstRun()).report.pages[0]?.failures.find(
         (f) => f.id === 'small-range@section.grid:nth-of-type(5)',
       );
       expect(grid?.culprits).toEqual([]);
@@ -97,11 +143,37 @@ describe('demo fixture end to end in chromium', () => {
   );
 
   test(
+    'AC6.3 the HTML report has seven screenshots, and AC6.4 the Markdown starts with the marker',
+    async () => {
+      const { report } = await firstRun();
+      expect(existsSync(join(dir, 'html', 'index.html'))).toBe(true);
+      const shots = readdirSync(join(dir, 'html', 'shots')).sort();
+      expect(shots).toEqual([
+        '01-clipped-content.png',
+        '02-clipped-content.png',
+        '03-collision.png',
+        '04-viewport-protrusion.png',
+        '05-wrapping.png',
+        '06-element-protrusion.png',
+        '07-small-range.png',
+      ]);
+      expect(report.pages[0]?.failures.map((f) => f.screenshot)).toEqual(
+        shots.map((name) => `shots/${name}`),
+      );
+      const markdown = readFileSync(join(dir, 'r.md'), 'utf8').split('\n');
+      expect(markdown[0]).toBe('<!-- layoutsweep-report -->');
+      expect(markdown[1]).toBe('## layoutsweep: 7 layout failures on 1 page');
+      expect(markdown).toContain('Screenshots are in the HTML report.');
+    },
+    SLOW,
+  );
+
+  test(
     'AC3.4 two runs give the same JSON',
     async () => {
-      const one = await firstRun();
-      const two = await runSweep([toUrl(demoPath)], runOptions());
-      expect(withoutTiming(two)).toBe(withoutTiming(one));
+      const one = (await firstRun()).report;
+      const two = (await check('r2.json', 'html2', 'r2.md')).report;
+      expect({ ...two, seconds: 0 }).toEqual({ ...one, seconds: 0 });
     },
     SLOW,
   );
@@ -109,10 +181,9 @@ describe('demo fixture end to end in chromium', () => {
   test(
     'check prints the seven failures with their ranges and exits 1',
     async () => {
-      const io = captureIo();
-      expect(await main(['check', demoPath], io)).toBe(1);
-      expect(io.stderr()).toBe('');
-      const lines = io.stdout().split('\n');
+      const { code, stdout } = await firstRun();
+      expect(code).toBe(1);
+      const lines = stdout.split('\n');
       expect(lines[0]).toMatch(
         /^file:\/\/\S+\/fixtures\/demo\.html \(\d+ widths checked, 320–1440 px\)$/,
       );
@@ -130,6 +201,23 @@ describe('demo fixture end to end in chromium', () => {
         expect.stringMatching(/^7 layout failures on 1 page \(chromium [\d.]+, [\d.]+ s\)$/),
         '',
       ]);
+    },
+    SLOW,
+  );
+
+  test(
+    'AC6.6 no forbidden words in any format',
+    async () => {
+      const { stdout } = await firstRun();
+      const outputs = {
+        text: stdout,
+        json: readFileSync(join(dir, 'r1.json'), 'utf8'),
+        markdown: readFileSync(join(dir, 'r.md'), 'utf8'),
+        html: readFileSync(join(dir, 'html', 'index.html'), 'utf8'),
+      };
+      for (const [format, text] of Object.entries(outputs)) {
+        expect(forbiddenWordsIn(text), format).toEqual([]);
+      }
     },
     SLOW,
   );
