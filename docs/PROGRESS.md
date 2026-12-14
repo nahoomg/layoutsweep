@@ -31,3 +31,12 @@ Append one entry per session, newest at the bottom. Keep each entry short and fa
     5. npm on 2026-12-14: Playwright 1.66.0, TypeScript 7.0.2 and Vitest 5.1.2 match §8.1, but Biome's latest is 2.6.11 (latest 2.5.x: 2.5.15, so `pnpm add` won't install a 2.5.x as §8.3 says) and pnpm's is 12.29.0 (12.0.0 shipped 2026-08-26; latest 11.x: 11.29.1).
 - **Quota:** not limited.
 - **Exact next step:** check that `main` exists and is the default branch (create it from this branch if not), then start a fresh session in plan mode and paste handoff.md's first-session prompt.
+
+### 2026-12-14 — Phase 0: repo, scaffold, CI and the demo fixture — session 1
+- **Done:** decisions (dd3e01a), build config (f3da574), CI (4ea8505), CLI basics (6522a2b), fixture and premise test (ca9c037), license and docs (44ee3b6). The human asked for every phase in one cloud session, so all phases land as commits on `claude/new-session-9ix7cf` instead of one branch and PR per phase.
+- **Verification:** `pnpm check` exits 0 (2 test files, 4 tests). `node dist/cli.js version` prints `layoutsweep 0.1.0 (playwright 1.66.0)`; an unknown command exits 2. `pnpm vitest run test/fixture.test.ts`: 1 passed. Versions here: Node 22.23.5, pnpm 11.29.1, Playwright 1.66.0 with Chromium 160.0.8195.19, Firefox 162.0 and WebKit 27.2.
+- **Decisions and why:** SPEC §11 as recorded there. The session moved to a personal cloud environment, `layoutsweep`, that allows `cdn.playwright.dev` and `playwright.download.prss.microsoft.com`, so all three browsers install. Actions pinned to their latest releases: checkout v7.0.1, pnpm/action-setup v6.1.1, setup-node v7.2.0 (upload-artifact v7.0.2 for Phase 7).
+- **Deviations from the spec:** none in the code. Biome 2.5 prints an info note that `"recommended": true` is deprecated; the spec's config is kept.
+- **Open issues:** human steps not done: push `main` and make it the default branch, allow merge commits only, protect `main` once CI has passed, and reserve the npm name (SPEC §10). CI hasn't run: it triggers on pull requests and pushes to `main` only.
+- **Quota:** not limited.
+- **Exact next step:** Phase 1.

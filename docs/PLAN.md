@@ -19,16 +19,16 @@ Each `feat` commit includes the tests for what it adds. "The fixture" means `fix
 **Goal:** a public repo that lints, type-checks, builds and tests green on Node 22, 24 and 26 with three browsers in CI, with the fixture in place and its premise proven, and the npm name reserved.
 
 **Tasks**
-- [ ] Record the SPEC §11 decisions on main as `docs: resolve open decisions` (first-session prompt), before creating the repo. Replace `<owner>` and `<owner-name>` in every doc with the values from `gh api user`.
-- [ ] Check prerequisites and record the versions in PROGRESS: `node --version`, `pnpm --version` (11.x), `gh auth status`.
+- [x] Record the SPEC §11 decisions on main as `docs: resolve open decisions` (first-session prompt), before creating the repo. Replace `<owner>` and `<owner-name>` in every doc with the values from `gh api user`.
+- [x] Check prerequisites and record the versions in PROGRESS: `node --version`, `pnpm --version` (11.x), `gh auth status`.
 - [ ] Create the repo: `nahoomg/layoutsweep` already exists (public), so push main with `git push -u origin main` instead of `gh repo create … --push`.
 - [ ] Allow merge commits only: `gh repo edit --enable-merge-commit --enable-squash-merge=false --enable-rebase-merge=false --delete-branch-on-merge`.
 - [ ] `git switch -c phase-0-scaffold`
-- [ ] `package.json` as SPEC §8.3, with the dependencies added through `pnpm add` and `pnpm add -D` so the lockfile records them; `tsconfig.json` and `tsconfig.build.json` as §8.4; `biome.json` as §8.5; `vitest.config.ts` as §8.6; `.github/workflows/ci.yml` as §8.7, with every action pinned to a commit SHA looked up as §8.1 describes. Then `pnpm exec playwright install --with-deps chromium firefox webkit`.
-- [ ] `src/errors.ts` (`LayoutsweepError` with `UsageError` (2), `EnvironmentError` (3) and `InternalError` (4)), `src/cli.ts` (`main(argv): Promise<number>`, `node:util` `parseArgs`, the `version` command, usage errors that exit 2), and `src/index.ts` with the exported types only.
-- [ ] `fixtures/demo.html`, exactly as SPEC §12.1.
-- [ ] `test/fixture.test.ts`, test `premise: the fixture's widest layout is clean and 320 scrolls sideways`. With plain Playwright and no layoutsweep code: at 1440, the page doesn't scroll sideways, the badge is inside the sidebar, the logo and search don't overlap, the four nav links share one row, the grid's three children share one row, and neither the button's nor the teaser's content reaches past its box. At 320, the page scrolls sideways. This proves the premise: at desktop width the fixture looks fine.
-- [ ] Docs and repo files:
+- [x] `package.json` as SPEC §8.3, with the dependencies added through `pnpm add` and `pnpm add -D` so the lockfile records them; `tsconfig.json` and `tsconfig.build.json` as §8.4; `biome.json` as §8.5; `vitest.config.ts` as §8.6; `.github/workflows/ci.yml` as §8.7, with every action pinned to a commit SHA looked up as §8.1 describes. Then `pnpm exec playwright install --with-deps chromium firefox webkit`.
+- [x] `src/errors.ts` (`LayoutsweepError` with `UsageError` (2), `EnvironmentError` (3) and `InternalError` (4)), `src/cli.ts` (`main(argv): Promise<number>`, `node:util` `parseArgs`, the `version` command, usage errors that exit 2), and `src/index.ts` with the exported types only.
+- [x] `fixtures/demo.html`, exactly as SPEC §12.1.
+- [x] `test/fixture.test.ts`, test `premise: the fixture's widest layout is clean and 320 scrolls sideways`. With plain Playwright and no layoutsweep code: at 1440, the page doesn't scroll sideways, the badge is inside the sidebar, the logo and search don't overlap, the four nav links share one row, the grid's three children share one row, and neither the button's nor the teaser's content reaches past its box. At 320, the page scrolls sideways. This proves the premise: at desktop width the fixture looks fine.
+- [x] Docs and repo files:
   - LICENSE: MIT, 2026, with the owner name of SPEC §11
   - README stub: a one-sentence pitch and status "in development"
   - CONTRIBUTING.md
