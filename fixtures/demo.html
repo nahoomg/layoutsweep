@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>layoutsweep fixture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font: 16px/1.25 sans-serif; }
+  section { margin-bottom: 8px; }
+
+  /* F1 viewport protrusion: 320-399 */
+  .promo { width: 100%; min-width: 400px; height: 40px; background: #fde; }
+
+  /* F2 element protrusion: 768-956 */
+  .layout { display: block; }
+  .sidebar, .main { height: 40px; background: #eef; }
+  .badge-table { width: 240px; height: 30px; background: #ccf; }
+  @media (min-width: 768px) {
+    .layout { display: flex; }
+    .sidebar { flex: 0 0 25%; min-width: 0; }
+    .main { flex: 1; }
+  }
+
+  /* F3 collision between absolutely positioned siblings: 320-419 */
+  .toolbar { position: relative; height: 40px; }
+  .logo { position: absolute; left: 0; top: 0; width: 200px; height: 40px; background: #dfd; }
+  .search { position: absolute; right: 0; top: 0; width: 220px; height: 40px; background: #ffd; }
+
+  /* F4 wrapping, one item left alone on the last row: 540-719 */
+  .nav { display: flex; flex-wrap: wrap; }
+  .nav > a { display: block; flex: 0 0 180px; height: 30px; background: #eee; }
+
+  /* F5 small-range layout, the breakpoints leave 768 uncovered: 768 only */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .grid > div { height: 30px; background: #def; }
+  @media (max-width: 767px) { .grid { display: block; } }
+  @media (min-width: 769px) { .grid { display: flex; } .grid > div { flex: 1; } }
+
+  /* F6 clipped content: 320-796 */
+  .btn { width: 25%; overflow: hidden; white-space: nowrap; height: 30px; background: #fed; }
+  .btn .label { display: inline-block; width: 200px; }
+
+  /* N1 decorative ribbon that sticks out at every width: never a failure */
+  .card { position: relative; width: 50%; height: 60px; margin: 12px; background: #f6f6f6; }
+  .ribbon { position: absolute; top: -10px; right: -10px; width: 40px; height: 20px; background: #f99; }
+
+  /* N2 horizontal scroller: wide content, scrollable on purpose */
+  .scroller { overflow-x: auto; white-space: nowrap; }
+  .scroller .strip { display: inline-block; width: 1000px; height: 20px; background: #9cf; }
+
+  /* N3 truncation with an ellipsis: intended */
+  .btn2 { width: 25%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 30px; }
+
+  /* F7 vertical clipping: two chips wrap into a 40px box that hides overflow: 320-599 */
+  .teaser { width: 50%; height: 40px; overflow: hidden; background: #efe; }
+  .chips { display: flex; flex-wrap: wrap; }
+  .chips > span { flex: 0 0 150px; height: 25px; background: #cec; }
+
+  /* N4 visually hidden text for screen readers */
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+</style>
+</head>
+<body>
+  <section><div class="promo"></div></section>
+  <section class="layout"><div class="sidebar"><div class="badge-table"></div></div><div class="main"></div></section>
+  <section class="toolbar"><div class="logo"></div><div class="search"></div></section>
+  <section><nav class="nav"><a href="#">One</a><a href="#">Two</a><a href="#">Three</a><a href="#">Four</a></nav></section>
+  <section class="grid"><div></div><div></div><div></div></section>
+  <section><div class="btn"><span class="label">Add to basket</span></div></section>
+  <section><div class="card"><div class="ribbon"></div></div></section>
+  <section class="scroller"><span class="strip"></span></section>
+  <section><div class="btn2">A long product name that is cut off with an ellipsis on purpose</div></section>
+  <section><span class="sr-only">Opens in a new window, with a long label for screen readers</span></section>
+  <section><div class="teaser"><div class="chips"><span></span><span></span></div></div></section>
+</body>
+</html>
